@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(67);
+select plan(60);
 
 -- ── Helpers: act as a user ──────────────────────────────────────────────────
 create function pg_temp.login(uid uuid) returns void language sql as $$
@@ -188,14 +188,6 @@ select is((select expired from billing.run_billing_cycle(interval '7 days')), 1,
 select ok((select count(*) from billing.subscription_events s join billing.subscriptions x on x.id = s.subscription_id
            where x.account_id = (select guide_acc from ids)) >= 4, 'every status change is logged');
 
--- ── Legacy import ───────────────────────────────────────────────────────────
-create table public.attractions_chebba (id text primary key, name text, description text, type text, photos text[], google_map_link text);
-insert into public.attractions_chebba values
-  ('a1', 'Plage de Chebba', 'Belle plage', 'beach', '{https://img.example/1.jpg}', 'https://maps.google.com/?q=35.2372,11.1150'),
-  ('a2', 'Tour Khadija', 'Tour historique', 'monument', '{}', null);
-select is((select imported from private.import_legacy() where source_table = 'attractions_chebba'), 2, 'legacy rows imported');
-select is((select imported from private.import_legacy() where source_table = 'attractions_chebba'), 0, 'rerunning imports nothing twice');
-
 -- ── Contributions ───────────────────────────────────────────────────────────
 insert into app.user_roles (user_id, role) values ('00000000-0000-0000-0000-00000000000b', 'local');
 select pg_temp.login('00000000-0000-0000-0000-00000000000b');
@@ -242,20 +234,6 @@ select is((select count(*)::int from information_schema.columns where table_sche
 select is((select display_name from app.guide_cards where id = '40000000-0000-0000-0000-000000000001'), 'Guide',
           'active guides are listed with their name');
 select pg_temp.reset();
-
--- ── Legacy people ───────────────────────────────────────────────────────────
-insert into auth.users (id, email, name) values ('00000000-0000-0000-0000-0000000000f1', 'oldguide@example.test', 'Old Guide');
-create table public.users (id uuid primary key, name text, is_admin boolean, is_local boolean, is_guide boolean);
-insert into public.users values ('00000000-0000-0000-0000-0000000000f1', 'Sami', false, true, true);
-create table public.guides (user_id uuid, bio text, languages text[], locations text[], tourist_price int, local_price int);
-insert into public.guides values ('00000000-0000-0000-0000-0000000000f1', 'Guide in Tunis', '{ar,fr}', '{tunis,nowhere}', 40, 15);
-select lives_ok($$ select * from private.import_legacy_people() $$, 'legacy people import runs');
-select is((select status from app.guides where profile_id = '00000000-0000-0000-0000-0000000000f1'), 'active',
-          'legacy guide becomes an active guide');
-select is((select count(*)::int from app.guide_cities gc join app.guides g on g.id = gc.guide_id
-           where g.profile_id = '00000000-0000-0000-0000-0000000000f1'), 1, 'known city linked, unknown slug skipped');
-select is((select is_local from app.profiles where id = '00000000-0000-0000-0000-0000000000f1'), true, 'local flag carried over');
-select lives_ok($$ select * from private.import_legacy_people() $$, 'rerunning the people import is safe');
 
 -- ── Account deletion ────────────────────────────────────────────────────────
 insert into auth.users (id, email, name) values ('00000000-0000-0000-0000-0000000000ee', 'leaver@example.test', 'Leaver');

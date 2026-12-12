@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Applies supabase/migrations/*.sql in order to DATABASE_URL (Neon or local).
+// Applies database/migrations/*.sql in order to DATABASE_URL (Neon or local).
 // Each file runs in its own transaction and is recorded in public.schema_migrations
 // with a checksum, so reruns skip applied files and edited files are reported.
 //
 //   node scripts/db/migrate.mjs            apply pending migrations
-//   node scripts/db/migrate.mjs --seed     ... then run supabase/seed.sql (idempotent)
+//   node scripts/db/migrate.mjs --seed     ... then run database/seed.sql (idempotent)
 //   node scripts/db/migrate.mjs --status   list applied / pending
 
 import { readFileSync, readdirSync } from "node:fs"
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url"
 import pg from "pg"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
-const dir = join(root, "supabase", "migrations")
+const dir = join(root, "database", "migrations")
 const args = new Set(process.argv.slice(2))
 
 const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL
@@ -81,7 +81,7 @@ for (const file of files) {
 
 if (!failed && args.has("--seed")) {
   process.stdout.write("seed     seed.sql ... ")
-  await client.query(readFileSync(join(root, "supabase", "seed.sql"), "utf8"))
+  await client.query(readFileSync(join(root, "database", "seed.sql"), "utf8"))
   console.log("ok")
 }
 

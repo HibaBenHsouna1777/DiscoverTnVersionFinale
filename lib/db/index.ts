@@ -6,7 +6,7 @@ import { Pool, type PoolClient } from "pg"
  * Every query that acts for a visitor goes through `asUser` / `asAnon`, which
  * switch to the `authenticated` / `anon` database role inside a transaction and
  * set the user id that `auth.uid()` reads. Row Level Security then applies
- * exactly as it would through Supabase.
+ * to every query, whatever the client.
  *
  * `asService` skips that and runs with the owner's rights: only for trusted
  * server code (webhooks, cron jobs, auth).

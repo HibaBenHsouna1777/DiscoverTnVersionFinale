@@ -52,7 +52,7 @@ export default function ProjectInfoPage() {
               <h3 className="font-semibold">Frontend</h3>
               <ul className="list-disc pl-5">
                 <li>Next.js 14 (App Router)</li>
-                <li>React 18</li>
+                <li>React 19</li>
                 <li>Tailwind CSS</li>
                 <li>Shadcn UI Components</li>
                 <li>TypeScript</li>
@@ -63,8 +63,9 @@ export default function ProjectInfoPage() {
               <ul className="list-disc pl-5">
                 <li>Next.js API Routes</li>
                 <li>Server Actions</li>
-                <li>Supabase (PostgreSQL)</li>
-                <li>Vercel Blob Storage</li>
+                <li>Postgres on Neon (PostGIS, pgvector)</li>
+                <li>Better Auth</li>
+                <li>Neon object storage</li>
               </ul>
             </div>
             <div>
@@ -115,13 +116,13 @@ export default function ProjectInfoPage() {
                 <span className="font-semibold">Server-side:</span> Server Components, API routes
               </li>
               <li>
-                <span className="font-semibold">Database:</span> Supabase PostgreSQL tables
+                <span className="font-semibold">Database:</span> Neon Postgres with row-level security
               </li>
               <li>
-                <span className="font-semibold">Storage:</span> Vercel Blob for images
+                <span className="font-semibold">Storage:</span> Neon object storage for photos
               </li>
               <li>
-                <span className="font-semibold">Authentication:</span> Supabase Auth
+                <span className="font-semibold">Authentication:</span> Better Auth
               </li>
             </ul>
           </CardContent>

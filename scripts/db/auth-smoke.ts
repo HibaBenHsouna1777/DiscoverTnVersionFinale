@@ -3,8 +3,6 @@
 process.env.BETTER_AUTH_SECRET ??= "smoke-test-secret-smoke-test-secret-0123456789"
 process.env.BETTER_AUTH_URL ??= "http://localhost:3000"
 
-import bcrypt from "bcryptjs"
-import { randomUUID } from "crypto"
 
 let failures = 0
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -51,19 +49,6 @@ async function main() {
   const session = await auth.api.getSession({ headers: new Headers({ cookie }) })
   check("session cookie resolves to the user", session?.user.id === userId, session?.user)
 
-  // A user migrated from Supabase keeps their bcrypt hash.
-  const legacyId = randomUUID()
-  const legacyEmail = `legacy-${Date.now()}@example.test`
-  await asService(async (db) => {
-    await db.query("insert into auth.users (id, email, name, email_verified) values ($1, $2, 'Legacy', true)", [legacyId, legacyEmail])
-    await db.query(
-      `insert into auth.accounts (user_id, account_id, provider_id, password) values ($1, $2, 'credential', $3)`,
-      [legacyId, legacyId, await bcrypt.hash("old supabase password", 10)],
-    )
-  })
-  const legacy = await auth.api.signInEmail({ body: { email: legacyEmail, password: "old supabase password" } }).catch((e) => e)
-  check("migrated Supabase user signs in with their old password", legacy?.user?.id === legacyId, legacy?.message)
-
   // RLS through lib/db
   const seen = await asUser(userId, async (db) => (await db.query("select id from app.profiles")).rows)
   check("asUser: a user sees only their own profile", seen.length === 1 && seen[0].id === userId, seen)
@@ -75,7 +60,7 @@ async function main() {
   const regions = await asAnon(async (db) => (await db.query("select count(*)::int as n from app.regions")).rows[0].n)
   check("asAnon: public regions are readable", regions === 7, regions)
 
-  await asService((db) => db.query("delete from auth.users where id = any($1)", [[userId, legacyId]]))
+  await asService((db) => db.query("delete from auth.users where id = any($1)", [[userId]]))
   await getPool().end()
 }
 

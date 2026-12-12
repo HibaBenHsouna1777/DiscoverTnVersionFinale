@@ -29,17 +29,17 @@ run_sql() {
   docker exec -i "$NAME" psql -U postgres -h localhost -d postgres -v ON_ERROR_STOP=1 -q "$@"
 }
 
-for f in "$ROOT"/supabase/migrations/*.sql; do
+for f in "$ROOT"/database/migrations/*.sql; do
   echo "migrate  $(basename "$f")"
   run_sql < "$f"
 done
 echo "seed     seed.sql"
-run_sql < "$ROOT/supabase/seed.sql"
+run_sql < "$ROOT/database/seed.sql"
 echo "seed     seed.sql (again, must be idempotent)"
-run_sql < "$ROOT/supabase/seed.sql"
+run_sql < "$ROOT/database/seed.sql"
 
 status=0
-for f in "$ROOT"/supabase/tests/database/*.sql; do
+for f in "$ROOT"/database/tests/database/*.sql; do
   echo "test     $(basename "$f")"
   out="$(run_sql -t < "$f" 2>&1)" || status=1
   echo "$out" | sed '/^\s*$/d'

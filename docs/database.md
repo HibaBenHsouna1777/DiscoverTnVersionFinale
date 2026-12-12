@@ -1,12 +1,12 @@
 # Database design
 
 Postgres on **Neon** (free tier), with PostGIS (geo), pgvector (embeddings) and pg_trgm (fuzzy names).
-Login is **Better Auth**, files are on **Cloudflare R2**. Every change is a file in `supabase/migrations/`
-(folder name kept from the Supabase days), tested by `scripts/db/test.sh`.
+Login is **Better Auth**, photos are in **Neon object storage** (bucket `media`, declared in `neon.ts`).
+Every change is a file in `database/migrations/`, tested by `scripts/db/test.sh`.
 
 ## Platform layer
 
-`20261212000000_platform.sql` recreates what Supabase used to provide, so everything after it is plain Postgres:
+`20261212000000_platform.sql` sets up roles, the auth tables and `auth.uid()`, so row-level security works with any client:
 
 - roles `anon`, `authenticated`, `service_role`
 - the `auth` schema: Better Auth's `users`, `sessions`, `accounts`, `verifications` (uuid ids, snake_case)
@@ -28,8 +28,8 @@ Neon's free tier has no pg_cron. Scheduled jobs (billing cycle, partitions) run 
 | `analytics` | product events, partitioned by month                      | no                 |
 | `private`   | helper functions used by policies and jobs                | no                 |
 
-The old tables stay in `public` until the frontend reads `app.*` (expand, then contract).
-Copy them over with `select * from private.import_legacy();`. It can be rerun safely.
+Content starts from the seed (regions, governorates, 46 cities). Places are added by admins and
+by locals and guides through moderated contributions (`/contribute`, reviewed in `/admin`).
 
 ## Places
 
@@ -65,7 +65,7 @@ account ──< invoices ──< payments              amounts in millimes
 - **Quotas are atomic**: `billing.consume_quota()` increments a counter only while it stays
   under the limit, in a single statement, so parallel requests cannot overspend.
 - **Provider-agnostic**: Tunisian gateways (Konnect, Flouci) take payments but don't run
-  subscriptions. So the database runs the billing cycle (`billing.run_billing_cycle()`, scheduled with pg_cron):
+  subscriptions. So the database runs the billing cycle (`billing.run_billing_cycle()`, called every 30 minutes by the cron workflow):
   renewal invoices, a 7-day grace period with access kept, then expiry.
   Providers only report payments through `billing.record_payment()`, which is idempotent
   (`unique (provider, provider_payment_id)`).
@@ -84,7 +84,7 @@ account ──< invoices ──< payments              amounts in millimes
 - Hot queries have partial indexes (`published` places per city and category, renewals due, open invoices).
 - Every foreign key used in joins is indexed.
 - RLS policies call `auth.uid()` through `(select …)`, so it runs once per query, not once per row.
-- Read-heavy pages can use the Supabase connection pooler. Search results can be cached in Redis.
+- The app connects through Neon's pooled endpoint; migrations use the direct one. Search results can be cached in Redis.
 
 ## Security model
 
@@ -101,9 +101,6 @@ npm run db:dev        # local Postgres 17 on :5433 (Docker), migrations + seed
 npm run db:test       # migrations + seed + pgTAP tests in a throwaway container
 npm run db:migrate    # apply pending migrations to DATABASE_URL (Neon)
 npm run auth:check    # end-to-end Better Auth + RLS checks against DATABASE_URL
-
-# one-time move from Supabase
-node scripts/migrate/supabase-to-neon.mjs --dry-run
-node scripts/migrate/supabase-to-neon.mjs
-node scripts/migrate/storage-to-r2.mjs
+npm run api:check     # API checks against a running app (BASE=http://localhost:3000)
+npm run pages:check   # public pages and redirects against a running app
 ```

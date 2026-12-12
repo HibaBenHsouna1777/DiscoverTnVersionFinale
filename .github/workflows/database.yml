@@ -2,9 +2,9 @@ name: Database
 
 on:
   push:
-    paths: ["supabase/**", "scripts/db/**", ".github/workflows/database.yml"]
+    paths: ["database/**", "scripts/db/**", ".github/workflows/database.yml"]
   pull_request:
-    paths: ["supabase/**", "scripts/db/**", ".github/workflows/database.yml"]
+    paths: ["database/**", "scripts/db/**", ".github/workflows/database.yml"]
 
 jobs:
   migrations-and-tests:

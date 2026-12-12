@@ -17,7 +17,6 @@ const get = (path) => fetch(BASE + path, { redirect: "manual" })
 const text = (html) => html.replace(/<!-- -->/g, "")
 
 const run = Date.now().toString(36)
-const legacyId = `smoke${run}`
 const placeId = sql(`
   with p as (
     insert into app.places (city_id, category, slug, name, description, location, status, tags)
@@ -26,8 +25,7 @@ const placeId = sql(`
            extensions.st_setsrid(extensions.st_makepoint(11.11, 35.23), 4326)::extensions.geography, 'published', '{roman}'
       from app.cities where slug = 'chebba'
     returning id)
-  insert into app.place_sources (source, source_id, place_id) select 'legacy', 'attractions_chebba:${legacyId}', id from p
-  returning place_id;`).split("\n").find((l) => /^[0-9a-f-]{36}$/.test(l)) ?? ""
+  select id from p;`).split("\n").find((l) => /^[0-9a-f-]{36}$/.test(l)) ?? ""
 check("test place created", /^[0-9a-f-]{36}$/.test(placeId), placeId)
 
 try {
@@ -61,12 +59,6 @@ try {
   check("map page", r.status === 200 && /\d+ cities on the map/.test(text(r.html)), r.status)
 
   // Old URLs.
-  r = await get(`/attractions/${legacyId}`)
-  check("legacy attraction id redirects to the place", r.status === 308 && r.location.endsWith(`/places/${placeId}`), `${r.status} ${r.location}`)
-  r = await get(`/attractions/chebba/${legacyId}`)
-  check("old per-city attraction URL redirects", r.status === 308 && r.location.endsWith(`/attractions/${legacyId}`), `${r.status} ${r.location}`)
-  r = await get(`/restaurants/${placeId}`)
-  check("current ids work under the old prefixes too", r.status === 308 && r.location.endsWith(`/places/${placeId}`), `${r.status} ${r.location}`)
   r = await get("/cities-regions/chebba-city")
   check("/cities-regions/... redirects", r.status === 308 && r.location.endsWith("/cities/chebba-city"), `${r.status} ${r.location}`)
   r = await get("/cities/chebba-city")

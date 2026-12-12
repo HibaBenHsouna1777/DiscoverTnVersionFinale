@@ -1,13 +1,11 @@
 import { betterAuth } from "better-auth"
 import { nextCookies } from "better-auth/next-js"
-import { hashPassword, verifyPassword } from "better-auth/crypto"
 import { PostgresDialect } from "kysely"
-import bcrypt from "bcryptjs"
 import { getPool } from "@/lib/db"
 
 /**
  * Better Auth, storing users and sessions in the `auth` schema of our own
- * Postgres (see supabase/migrations/..._platform.sql). Column names are
+ * Postgres (see database/migrations/..._platform.sql). Column names are
  * snake_case to match the rest of the database.
  */
 export const auth = betterAuth({
@@ -19,13 +17,6 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    password: {
-      hash: hashPassword,
-      // Users migrated from Supabase keep their bcrypt hashes and can sign in
-      // with their old password. New passwords use Better Auth's scrypt.
-      verify: async ({ hash, password }) =>
-        hash.startsWith("$2") ? bcrypt.compare(password, hash) : verifyPassword({ hash, password }),
-    },
   },
 
   socialProviders:

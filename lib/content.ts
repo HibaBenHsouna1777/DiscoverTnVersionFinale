@@ -114,31 +114,5 @@ export const getPlace = cache(async (lang: Lang, id: string) =>
        from app.places p join app.cities c on c.id = p.city_id
       where p.id = $2::uuid and p.status = 'published' and p.deleted_at is null`, [lang, id]))[0] ?? null)
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/**
- * Finds a place from an id in an old URL: a current place id, or the id a
- * row had in the legacy tables (attractions, restaurants_chebba, ...), which
- * the import kept in place_sources as "<table>:<id>".
- */
-export async function resolvePlaceId(param: string, legacyKind?: "attractions" | "restaurants" | "activities"): Promise<string | null> {
-  const id = decodeURIComponent(param).slice(0, 100)
-  return asAnon(async (db) => {
-    if (UUID.test(id)) {
-      const { rows } = await db.query("select id from app.places where id = $1 and status = 'published' and deleted_at is null", [id])
-      if (rows[0]) return rows[0].id as string
-    }
-    const { rows } = await db.query(
-      `select ps.place_id from app.place_sources ps join app.places p on p.id = ps.place_id
-        where ps.source = 'legacy' and split_part(ps.source_id, ':', 2) = $1
-          and p.status = 'published' and p.deleted_at is null
-        order by (split_part(ps.source_id, ':', 1) like $2 || '%' or split_part(ps.source_id, ':', 1) like '%' || $2) desc
-        limit 1`,
-      [id, legacyKind ?? ""],
-    )
-    return (rows[0]?.place_id as string) ?? null
-  })
-}
-
 /** Language of public pages. The interface is English; content falls back to French, then Arabic. */
 export const SITE_LANG: Lang = "en"
