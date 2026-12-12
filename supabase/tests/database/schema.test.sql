@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(55);
+select plan(63);
 
 -- ── Helpers: act as a user ──────────────────────────────────────────────────
 create function pg_temp.login(uid uuid) returns void language sql as $$
@@ -195,6 +195,35 @@ insert into public.attractions_chebba values
   ('a2', 'Tour Khadija', 'Tour historique', 'monument', '{}', null);
 select is((select imported from private.import_legacy() where source_table = 'attractions_chebba'), 2, 'legacy rows imported');
 select is((select imported from private.import_legacy() where source_table = 'attractions_chebba'), 0, 'rerunning imports nothing twice');
+
+-- ── Contributions ───────────────────────────────────────────────────────────
+insert into app.user_roles (user_id, role) values ('00000000-0000-0000-0000-00000000000b', 'local');
+select pg_temp.login('00000000-0000-0000-0000-00000000000b');
+select lives_ok($$ insert into app.places (id, city_id, category, slug, name, status, created_by) values
+  ('20000000-0000-0000-0000-0000000000c1', '10000000-0000-0000-0000-000000000001', 'cafe', 'cafe-local',
+   '{"fr":"Café local"}', 'in_review', '00000000-0000-0000-0000-00000000000b') $$, 'a local can propose a place');
+select throws_ok($$ insert into app.places (city_id, category, slug, name, status, created_by) values
+  ('10000000-0000-0000-0000-000000000001', 'cafe', 'cafe-pub', '{"fr":"x"}', 'published', '00000000-0000-0000-0000-00000000000b') $$,
+  '42501', null, 'a local cannot publish directly');
+select lives_ok($$ update app.places set name = '{"fr":"Café du coin"}' where id = '20000000-0000-0000-0000-0000000000c1' $$,
+  'a contributor can edit their own draft');
+select throws_ok($$ update app.places set status = 'published' where id = '20000000-0000-0000-0000-0000000000c1' $$,
+  '42501', null, 'a contributor cannot publish their draft');
+select lives_ok($$ insert into app.media (place_id, kind, url, uploaded_by) values
+  ('20000000-0000-0000-0000-0000000000c1', 'image', 'https://img.example/c.jpg', '00000000-0000-0000-0000-00000000000b') $$,
+  'a contributor can add photos to their draft');
+select pg_temp.login('00000000-0000-0000-0000-00000000000c');
+select throws_ok($$ insert into app.places (city_id, category, slug, name, status, created_by) values
+  ('10000000-0000-0000-0000-000000000001', 'cafe', 'x2', '{"fr":"x"}', 'draft', '00000000-0000-0000-0000-00000000000b') $$,
+  '42501', null, 'nobody can submit in someone else''s name');
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select lives_ok($$ update app.places set status = 'published' where id = '20000000-0000-0000-0000-0000000000c1' $$,
+  'an admin publishes the contribution');
+select pg_temp.login('00000000-0000-0000-0000-00000000000b');
+update app.places set name = '{"fr":"Changed"}' where id = '20000000-0000-0000-0000-0000000000c1';
+select pg_temp.reset();
+select is((select name->>'fr' from app.places where id = '20000000-0000-0000-0000-0000000000c1'), 'Café du coin',
+  'once published, the contributor can no longer edit it (RLS skips the row)');
 
 -- ── Legacy people ───────────────────────────────────────────────────────────
 insert into auth.users (id, email, name) values ('00000000-0000-0000-0000-0000000000f1', 'oldguide@example.test', 'Old Guide');
