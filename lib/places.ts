@@ -49,3 +49,9 @@ export function slugify(name: string) {
     .slice(0, 60)
   return `${base || "place"}-${Math.random().toString(36).slice(2, 7)}`
 }
+
+export const CATEGORY_LABELS: Record<string, string> = {
+  attraction: "Attraction", archaeological_site: "Archaeological site", museum: "Museum",
+  religious_site: "Religious site", beach: "Beach", nature: "Nature", restaurant: "Restaurant",
+  cafe: "Café", hotel: "Hotel", activity: "Activity", shopping: "Shopping", nightlife: "Nightlife", other: "Other",
+}

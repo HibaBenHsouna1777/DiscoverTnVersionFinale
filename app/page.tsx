@@ -13,28 +13,28 @@ export default function HomePage() {
       description: "Blue and white village by the sea",
       image: "/destinations/sidi-bou-said-view.jpeg",
       icon: <PalmTree className="h-4 w-4" />,
-      link: "/cities-regions/sidi-bou-said",
+      link: "/cities/sidi-bou-said",
     },
     {
       name: "Hammamet",
       description: "Beautiful beaches and Mediterranean charm",
       image: "/destinations/hammamet-white-buildings.jpeg",
       icon: <MapPin className="h-4 w-4" />,
-      link: "/cities-regions/hammamet",
+      link: "/cities/hammamet",
     },
     {
       name: "Djerba",
       description: "Island paradise with pristine waters",
       image: "/destinations/djerba-aerial-view.jpeg",
       icon: <Waves className="h-4 w-4" />,
-      link: "/cities-regions/djerba",
+      link: "/cities/djerba",
     },
     {
       name: "El Haouaria",
       description: "Crystal clear waters and coastal beauty",
       image: "/destinations/haouaria-clear-waters.jpeg",
       icon: <Compass className="h-4 w-4" />,
-      link: "/cities-regions/haouaria",
+      link: "/cities/haouaria",
     },
   ]
 

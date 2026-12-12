@@ -5,12 +5,9 @@ import type React from "react"
 import { useState, useEffect, useRef } from "react"
 import { Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
-import { cities } from "@/lib/region-data"
-import { isSupabaseConfigured, supabase } from "@/lib/supabase"
 import Link from "next/link"
 
 type City = {
-  id: string
   name: string
   slug: string
 }
@@ -52,24 +49,12 @@ export function CitySearch() {
     let active = true
     setIsLoading(true)
     const searchCities = async () => {
-      const localMatches = cities.filter((city) => city.name.toLowerCase().includes(term.toLowerCase())).slice(0, 5)
       try {
-        if (!isSupabaseConfigured()) {
-          if (active) setResults(localMatches)
-          return
-        }
-        const { data, error } = await supabase
-          .from("city")
-          .select("id, name, slug")
-          .ilike("name", `%${term}%`)
-          .order("name")
-          .limit(5)
-
-        if (error) throw error
-        if (active) setResults(data || [])
-      } catch (error) {
-        console.error("Error searching cities:", error)
-        if (active) setResults(localMatches)
+        const res = await fetch(`/api/cities?q=${encodeURIComponent(term)}`)
+        const data: City[] = res.ok ? await res.json() : []
+        if (active) setResults(data.slice(0, 5))
+      } catch {
+        if (active) setResults([])
       } finally {
         if (active) setIsLoading(false)
       }
@@ -115,9 +100,9 @@ export function CitySearch() {
         <div ref={resultsRef} className="absolute z-10 mt-1 w-full rounded-md bg-white shadow-lg">
           <ul className="max-h-60 overflow-auto py-1 text-base">
             {results.map((city) => (
-              <li key={city.id}>
+              <li key={city.slug}>
                 <Link
-                  href={`/cities-regions/${encodeURIComponent(city.slug)}`}
+                  href={`/cities/${encodeURIComponent(city.slug)}`}
                   className="block px-4 py-2 hover:bg-gray-100"
                   onClick={() => setShowResults(false)}
                 >

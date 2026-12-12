@@ -1,55 +1,26 @@
-"use client"
-
-import { useState, useEffect } from "react"
 import RegionsShowcase from "@/components/regions-showcase"
-import CitiesGrid from "@/components/cities-grid"
-import TourismFallback from "@/components/tourism-fallback"
-import LocalCitiesGrid from "@/components/local-cities-grid" // Import the new component
+import { CityGrid } from "@/components/content/cards"
+import { listCities, SITE_LANG } from "@/lib/content"
 
-export default function TourismPage() {
-  const [hasError, setHasError] = useState(false)
+export const revalidate = 600
 
-  // Listen for errors from child components
-  useEffect(() => {
-    const handleError = (event: ErrorEvent) => {
-      console.error("Error caught:", event.error)
-      setHasError(true)
-    }
-
-    window.addEventListener("error", handleError)
-    return () => window.removeEventListener("error", handleError)
-  }, [])
-
+export default async function TourismPage() {
+  const cities = (await listCities(SITE_LANG)).slice(0, 12)
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white py-20">
-        <div className="container mx-auto text-center px-4">
-          <h1 className="text-4xl md:text-5xl font-bold mb-4">Explore Amazing Destinations</h1>
-          <p className="text-xl md:text-2xl max-w-3xl mx-auto">
-            Discover beautiful regions and cities around the world
-          </p>
+      <div className="bg-gradient-to-r from-blue-600 to-purple-600 py-20 text-white">
+        <div className="container mx-auto px-4 text-center">
+          <h1 className="mb-4 text-4xl font-bold md:text-5xl">Explore Tunisia</h1>
+          <p className="mx-auto max-w-3xl text-xl md:text-2xl">Regions, cities and the places locals love.</p>
         </div>
       </div>
-
-      {hasError ? (
-        <TourismFallback />
-      ) : (
-        <>
-          <RegionsShowcase />
-          <div className="bg-gray-100 py-12">
-            <div className="container mx-auto px-4">
-              <h2 className="text-3xl font-bold mb-8 text-center">Popular Cities</h2>
-              <CitiesGrid />
-            </div>
-          </div>
-          <div className="bg-gray-100 py-12">
-            <div className="container mx-auto px-4">
-              <h2 className="text-3xl font-bold mb-8 text-center">Cities Added By Locals</h2>
-              <LocalCitiesGrid /> {/* Render the new component */}
-            </div>
-          </div>
-        </>
-      )}
+      <div className="container mx-auto space-y-12 px-4 py-12">
+        <RegionsShowcase />
+        <section>
+          <h2 className="mb-6 text-2xl font-semibold">Popular cities</h2>
+          <CityGrid cities={cities} />
+        </section>
+      </div>
     </div>
   )
 }

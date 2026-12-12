@@ -1,235 +1,41 @@
-import { createServerComponentClient } from "@supabase/auth-helpers-nextjs"
-import { cookies } from "next/headers"
-import { redirect } from "next/navigation"
-import SearchResults from "./search-results"
+import { Search } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { CityGrid, PageHeader, PlaceGrid } from "@/components/content/cards"
+import { searchCities, searchPlaces, SITE_LANG } from "@/lib/content"
 
 export const dynamic = "force-dynamic"
 
-export default async function SearchPage({
-  searchParams,
-}: {
-  searchParams: { [key: string]: string | string[] | undefined }
-}) {
-  const supabase = createServerComponentClient({ cookies })
-  const query = searchParams.q as string
-  const tab = (searchParams.tab as string) || "all"
-
-  if (!query) {
-    redirect("/")
-  }
-
-  // Search in attractions (Chebba, Mahdia, and El Haouaria)
-  const { data: attractions, error: attractionsError } = await supabase
-    .from("attractions_chebba")
-    .select("id, title, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%`)
-    .limit(10)
-
-  const { data: mahdiaAttractions, error: mahdiaAttractionsError } = await supabase
-    .from("mahdia_attractions")
-    .select("id, title, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%`)
-    .limit(10)
-
-  const { data: haouariaAttractions, error: haouariaAttractionsError } = await supabase
-    .from("el_haouaria_attractions")
-    .select("id, title, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%`)
-    .limit(10)
-
-  // Search in restaurants (Chebba, Mahdia, and El Haouaria)
-  const { data: restaurants, error: restaurantsError } = await supabase
-    .from("restaurants_chebba")
-    .select("id, title, type, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%,type.ilike.%${query}%`)
-    .limit(10)
-
-  const { data: mahdiaRestaurants, error: mahdiaRestaurantsError } = await supabase
-    .from("mahdia_restaurants")
-    .select("id, title, type, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%,type.ilike.%${query}%`)
-    .limit(10)
-
-  const { data: haouariaRestaurants, error: haouariaRestaurantsError } = await supabase
-    .from("el_haouaria_restaurants")
-    .select("id, title, cuisine as type, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%,cuisine.ilike.%${query}%`)
-    .limit(10)
-
-  // Search in activities (Chebba, Mahdia, and El Haouaria)
-  const { data: activities, error: activitiesError } = await supabase
-    .from("activities_chebba")
-    .select("id, title, type, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%,type.ilike.%${query}%`)
-    .limit(10)
-
-  const { data: mahdiaActivities, error: mahdiaActivitiesError } = await supabase
-    .from("mahdia_activities")
-    .select("id, title, type, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%,type.ilike.%${query}%`)
-    .limit(10)
-
-  const { data: haouariaActivities, error: haouariaActivitiesError } = await supabase
-    .from("el_haouaria_activities")
-    .select("id, title, type, description")
-    .or(`title.ilike.%${query}%,description.ilike.%${query}%,type.ilike.%${query}%`)
-    .limit(10)
-
-  // Search in cities
-  const { data: cities, error: citiesError } = await supabase
-    .from("cities")
-    .select("id, name, region_id, description")
-    .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
-    .limit(10)
-
-  // Search in regions
-  const { data: regions, error: regionsError } = await supabase
-    .from("regions")
-    .select("id, name, description")
-    .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
-    .limit(10)
-
-  // Search in guides
-  const { data: guides, error: guidesError } = await supabase
-    .from("guides")
-    .select("id, name, specialization, bio")
-    .or(`name.ilike.%${query}%,specialization.ilike.%${query}%,bio.ilike.%${query}%`)
-    .limit(10)
-
-  if (
-    attractionsError ||
-    restaurantsError ||
-    activitiesError ||
-    citiesError ||
-    regionsError ||
-    guidesError ||
-    mahdiaAttractionsError ||
-    mahdiaRestaurantsError ||
-    mahdiaActivitiesError ||
-    haouariaAttractionsError ||
-    haouariaRestaurantsError ||
-    haouariaActivitiesError
-  ) {
-    console.error("Search errors:", {
-      attractionsError,
-      restaurantsError,
-      activitiesError,
-      citiesError,
-      regionsError,
-      guidesError,
-      mahdiaAttractionsError,
-      mahdiaRestaurantsError,
-      mahdiaActivitiesError,
-      haouariaAttractionsError,
-      haouariaRestaurantsError,
-      haouariaActivitiesError,
-    })
-  }
-
-  // Process attractions results
-  const allAttractions = [
-    ...(attractions || []).map((item) => ({
-      ...item,
-      type: "attraction",
-      city: "chebba",
-      url: `/attractions/chebba/${item.id}`,
-    })),
-    ...(mahdiaAttractions || []).map((item) => ({
-      ...item,
-      type: "attraction",
-      city: "mahdia",
-      url: `/attractions/mahdia/${item.id}`,
-    })),
-    ...(haouariaAttractions || []).map((item) => ({
-      ...item,
-      type: "attraction",
-      city: "haouaria",
-      url: `/attractions/haouaria/${item.id}`,
-    })),
-  ]
-
-  // Process restaurants results
-  const allRestaurants = [
-    ...(restaurants || []).map((item) => ({
-      ...item,
-      type: "restaurant",
-      city: "chebba",
-      url: `/restaurants/chebba/${item.id}`,
-    })),
-    ...(mahdiaRestaurants || []).map((item) => ({
-      ...item,
-      type: "restaurant",
-      city: "mahdia",
-      url: `/restaurants/mahdia/${item.id}`,
-    })),
-    ...(haouariaRestaurants || []).map((item) => ({
-      ...item,
-      type: "restaurant",
-      city: "haouaria",
-      url: `/restaurants/haouaria/${item.id}`,
-    })),
-  ]
-
-  // Process activities results
-  const allActivities = [
-    ...(activities || []).map((item) => ({
-      ...item,
-      type: "activity",
-      city: "chebba",
-      url: `/activities/chebba/${item.id}`,
-    })),
-    ...(mahdiaActivities || []).map((item) => ({
-      ...item,
-      type: "activity",
-      city: "mahdia",
-      url: `/activities/mahdia/${item.id}`,
-    })),
-    ...(haouariaActivities || []).map((item) => ({
-      ...item,
-      type: "activity",
-      city: "haouaria",
-      url: `/activities/haouaria/${item.id}`,
-    })),
-  ]
-
-  // Process cities results
-  const allCities = (cities || []).map((item) => ({
-    ...item,
-    type: "city",
-    url: `/cities-regions/${item.id}`,
-  }))
-
-  // Process regions results
-  const allRegions = (regions || []).map((item) => ({
-    ...item,
-    type: "region",
-    url: `/cities-regions/region/${item.id}`,
-  }))
-
-  // Process guides results
-  const allGuides = (guides || []).map((item) => ({
-    ...item,
-    type: "guide",
-    url: `/guides/${item.id}`,
-  }))
-
-  // Combine all results
-  const allResults = [...allAttractions, ...allRestaurants, ...allActivities, ...allCities, ...allRegions, ...allGuides]
+// Hybrid search: full text + fuzzy name matching (and vector similarity once embeddings exist).
+export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string; city?: string }> }) {
+  const { q: raw, city } = await searchParams
+  const q = (raw ?? "").trim().slice(0, 200)
+  const [cities, places] = q.length >= 2
+    ? await Promise.all([searchCities(SITE_LANG, q), searchPlaces(SITE_LANG, q, { city: city || null })])
+    : [[], []]
 
   return (
-    <div className="container mx-auto py-8">
-      <h1 className="text-3xl font-bold mb-6">Search Results for "{query}"</h1>
-      <SearchResults
-        query={query}
-        activeTab={tab}
-        allResults={allResults}
-        attractions={allAttractions}
-        restaurants={allRestaurants}
-        activities={allActivities}
-        cities={allCities}
-        regions={allRegions}
-        guides={allGuides}
-      />
+    <div className="container mx-auto space-y-10 px-4 pb-12 pt-24">
+      <PageHeader title="Search" subtitle={q ? `Results for “${q}”` : "Find cities, sites, restaurants and things to do."} />
+      <form method="get" className="flex max-w-xl gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input name="q" defaultValue={q} placeholder="Carthage, couscous, beach…" className="pl-9" autoFocus />
+        </div>
+        {city && <input type="hidden" name="city" value={city} />}
+        <Button type="submit">Search</Button>
+      </form>
+      {q.length >= 2 && (
+        <>
+          {cities.length > 0 && (
+            <section><h2 className="mb-4 text-2xl font-semibold">Cities</h2><CityGrid cities={cities} /></section>
+          )}
+          <section>
+            <h2 className="mb-4 text-2xl font-semibold">Places</h2>
+            <PlaceGrid places={places} empty={cities.length ? "No places match yet." : "Nothing found. Try another word."} />
+          </section>
+        </>
+      )}
     </div>
   )
 }

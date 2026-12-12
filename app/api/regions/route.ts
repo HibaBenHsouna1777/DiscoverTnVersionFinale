@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { asAnon } from "@/lib/db"
 import { langFrom, t } from "@/lib/db/i18n"
 
-export const revalidate = 3600
+export const dynamic = "force-dynamic"
 
 export async function GET(request: Request) {
   try {

@@ -8,6 +8,9 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { api, ApiError } from "@/lib/api-client"
 import { uploadImage } from "@/lib/uploads/client"
+import { CATEGORY_LABELS } from "@/lib/places"
+
+export { CATEGORY_LABELS }
 
 export type PlaceStatus = "draft" | "in_review" | "published" | "archived"
 export type Place = {
@@ -31,12 +34,6 @@ export type Place = {
   rating_count: number
   created_at: string
   media?: { id: string; url: string; kind: string }[]
-}
-
-export const CATEGORY_LABELS: Record<string, string> = {
-  attraction: "Attraction", archaeological_site: "Archaeological site", museum: "Museum",
-  religious_site: "Religious site", beach: "Beach", nature: "Nature", restaurant: "Restaurant",
-  cafe: "Café", hotel: "Hotel", activity: "Activity", shopping: "Shopping", nightlife: "Nightlife", other: "Other",
 }
 
 export const STATUS_LABELS: Record<PlaceStatus, string> = {
