@@ -12,7 +12,7 @@
     "db:migrate": "node scripts/db/migrate.mjs",
     "db:status": "node scripts/db/migrate.mjs --status",
     "db:test": "bash scripts/db/test.sh",
-    "auth:check": "tsx scripts/db/auth-smoke.ts"
+    "auth:check": "npx -y tsx scripts/db/auth-smoke.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
