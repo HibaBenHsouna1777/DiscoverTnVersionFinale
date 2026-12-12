@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(63);
+select plan(66);
 
 -- ── Helpers: act as a user ──────────────────────────────────────────────────
 create function pg_temp.login(uid uuid) returns void language sql as $$
@@ -224,6 +224,16 @@ update app.places set name = '{"fr":"Changed"}' where id = '20000000-0000-0000-0
 select pg_temp.reset();
 select is((select name->>'fr' from app.places where id = '20000000-0000-0000-0000-0000000000c1'), 'Café du coin',
   'once published, the contributor can no longer edit it (RLS skips the row)');
+
+-- ── Public views ────────────────────────────────────────────────────────────
+select pg_temp.anon();
+select is((select display_name from app.public_profiles where id = '00000000-0000-0000-0000-00000000000c'), 'Guide',
+          'visitors see display names through the public view');
+select is((select count(*)::int from information_schema.columns where table_schema = 'app' and table_name = 'public_profiles'), 3,
+          'the public view exposes exactly three columns');
+select is((select display_name from app.guide_cards where id = '40000000-0000-0000-0000-000000000001'), 'Guide',
+          'active guides are listed with their name');
+select pg_temp.reset();
 
 -- ── Legacy people ───────────────────────────────────────────────────────────
 insert into auth.users (id, email, name) values ('00000000-0000-0000-0000-0000000000f1', 'oldguide@example.test', 'Old Guide');

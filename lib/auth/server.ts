@@ -1,5 +1,6 @@
 import { headers } from "next/headers"
 import { NextResponse } from "next/server"
+import { ZodError } from "zod"
 import { auth } from "@/lib/auth/better-auth"
 import { asUser, isPgError } from "@/lib/db"
 
@@ -41,9 +42,15 @@ export function handleRouteError(err: unknown) {
   if (err instanceof AuthError) {
     return NextResponse.json({ error: err.message }, { status: err.status })
   }
+  if (err instanceof ZodError) {
+    return NextResponse.json({ error: "Invalid input", issues: err.flatten().fieldErrors }, { status: 400 })
+  }
+  if (err instanceof SyntaxError) {
+    return NextResponse.json({ error: "Body must be JSON" }, { status: 400 })
+  }
   // Errors raised on purpose by our SQL functions carry a meaningful code.
   for (const [code, status] of [
-    ["22023", 400], ["P0002", 404], ["42501", 403], ["23P01", 409], ["23505", 409], ["28000", 401],
+    ["22023", 400], ["22P02", 400], ["23503", 400], ["23514", 400], ["P0002", 404], ["42501", 403], ["23P01", 409], ["23505", 409], ["28000", 401],
   ] as const) {
     if (isPgError(err, code)) return NextResponse.json({ error: err.message }, { status })
   }
