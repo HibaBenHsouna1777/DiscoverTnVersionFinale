@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import Link from "next/link"
-import { supabase } from "@/lib/supabase"
 
 export default function RegisterPage() {
   const { signUp } = useAuth()
@@ -37,39 +36,20 @@ export default function RegisterPage() {
     setError(null)
 
     try {
-      // Register with Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email,
-        password,
-      })
-
+      const { error: authError } = await signUp(email, password, name)
       if (authError) {
         throw authError
       }
 
-      // If auth signup was successful, add user to the users table
-      if (authData.user) {
-        const isTourist = userType === "tourist"
-        const isLocal = userType === "local"
-        const isGuide = userType === "guide"
+      // Signed in automatically. Save the profile choice. Becoming a guide is
+      // an application that an admin approves, so it is not set here.
+      await fetch("/api/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ display_name: name, is_local: userType === "local" || userType === "guide" }),
+      })
 
-        const { error: userError } = await supabase.from("users").insert({
-          id: authData.user.id,
-          email: email,
-          name: name,
-          is_tourist: isTourist,
-          is_local: isLocal,
-          is_guide: isGuide,
-          created_at: new Date().toISOString(),
-        })
-
-        if (userError) {
-          console.error("Error adding user to database:", userError)
-          // Continue anyway, as the auth account was created
-        }
-      }
-
-      router.push("/login?registered=true")
+      router.push(userType === "guide" ? "/become-guide" : "/")
     } catch (error: any) {
       console.error("Registration error:", error)
       setError(`Failed to register: ${error.message || "Unknown error"}`)

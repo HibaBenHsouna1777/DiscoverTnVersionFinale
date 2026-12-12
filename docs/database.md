@@ -1,0 +1,109 @@
+# Database design
+
+Postgres on **Neon** (free tier), with PostGIS (geo), pgvector (embeddings) and pg_trgm (fuzzy names).
+Login is **Better Auth**, files are on **Cloudflare R2**. Every change is a file in `supabase/migrations/`
+(folder name kept from the Supabase days), tested by `scripts/db/test.sh`.
+
+## Platform layer
+
+`20261212000000_platform.sql` recreates what Supabase used to provide, so everything after it is plain Postgres:
+
+- roles `anon`, `authenticated`, `service_role`
+- the `auth` schema: Better Auth's `users`, `sessions`, `accounts`, `verifications` (uuid ids, snake_case)
+- `auth.uid()`, which reads the user id that `lib/db` sets per transaction
+
+The app connects with one pool (`lib/db`). `asUser(id, fn)` runs `fn` in a transaction as the
+`authenticated` role with that user id, so RLS policies apply as before. `asAnon` does the same for
+visitors. `asService` skips RLS (webhooks, cron, auth only).
+
+Neon's free tier has no pg_cron. Scheduled jobs (billing cycle, partitions) run from GitHub Actions
+(`.github/workflows/cron.yml`), which calls `/api/cron/<job>` with `CRON_SECRET`.
+
+## Schemas
+
+| Schema      | Holds                                                    | Exposed to the API |
+|-------------|----------------------------------------------------------|--------------------|
+| `app`       | geography, places, guides, bookings, reviews, itineraries | yes                |
+| `billing`   | accounts, plans, subscriptions, invoices, usage           | yes (read-only)    |
+| `analytics` | product events, partitioned by month                      | no                 |
+| `private`   | helper functions used by policies and jobs                | no                 |
+
+The old tables stay in `public` until the frontend reads `app.*` (expand, then contract).
+Copy them over with `select * from private.import_legacy();`. It can be rerun safely.
+
+## Places
+
+One `app.places` table replaces the per-city tables. Text fields are multilingual JSON
+(`{"ar": …, "fr": …, "en": …}`). Each place records its sources and licences in `place_sources`.
+Changes to a place's name, description or tags queue it in `embedding_jobs` for the embedding worker.
+
+Search (`app.search_places`) merges keyword search (full text and trigram, accent-insensitive)
+with vector search, using reciprocal rank fusion. Filters: city, category, radius.
+
+## Bookings
+
+Clients cannot insert bookings. `app.create_booking()` takes the user from the JWT and
+computes the price from the guide's rates and the commission from the guide's plan.
+A database constraint (`no_double_booking`) makes overlapping bookings for one guide impossible,
+even under concurrent requests. An idempotency key makes retries safe.
+
+## Subscriptions
+
+```
+account ──< account_members >── user           person, or business with a team
+account ──< subscriptions ──< subscription_items >── price >── plan >── product
+plan ──< plan_features >── feature             what a plan unlocks, and how much
+account ──< usage_counters                     atomic quota checks
+account ──< invoices ──< payments              amounts in millimes
+```
+
+- **Many subscriptions per account**: a business can hold Business Featured and Guide Pro
+  at the same time. A partial unique index allows only one *live* subscription per product.
+- **Entitlements, not plan names, in code**: the app asks `billing.entitlement(account, 'ai_trip_plans')`,
+  never "is this user premium". New plans need no code change.
+  Each feature says how plans combine (`max`, `min`, `sum`). Example: commission takes the lowest rate.
+- **Quotas are atomic**: `billing.consume_quota()` increments a counter only while it stays
+  under the limit, in a single statement, so parallel requests cannot overspend.
+- **Provider-agnostic**: Tunisian gateways (Konnect, Flouci) take payments but don't run
+  subscriptions. So the database runs the billing cycle (`billing.run_billing_cycle()`, scheduled with pg_cron):
+  renewal invoices, a 7-day grace period with access kept, then expiry.
+  Providers only report payments through `billing.record_payment()`, which is idempotent
+  (`unique (provider, provider_payment_id)`).
+- **Audit trail**: every status change is written to `subscription_events` with a reason.
+- **Webhooks**: stored raw in `billing.webhook_events` first (primary key on provider + event id),
+  then processed. Redelivery is a no-op.
+- **Writes**: customers can only read their billing data and cancel. Every other write
+  goes through the service role (webhook handler, scheduled jobs).
+
+## Built to grow
+
+- Time-ordered UUIDs (v7) keep primary-key inserts at the end of the index.
+- `analytics.events` and `billing.usage_events` are partitioned by month. Old months can be
+  detached and archived to Parquet without locking. BRIN indexes keep time scans cheap.
+  Partitions are created ahead of time by a daily job.
+- Hot queries have partial indexes (`published` places per city and category, renewals due, open invoices).
+- Every foreign key used in joins is indexed.
+- RLS policies call `auth.uid()` through `(select …)`, so it runs once per query, not once per row.
+- Read-heavy pages can use the Supabase connection pooler. Search results can be cached in Redis.
+
+## Security model
+
+- RLS is on for every table. No policy means no access.
+- Roles live in `app.user_roles`, not in the profile users can edit.
+- Business owners edit only practical fields of listings they claimed (enforced by a trigger).
+- Guides cannot approve or verify themselves. `app.set_guide_status()` is admin-only.
+- Embeddings and job queues are visible to the service role only.
+
+## Commands
+
+```bash
+npm run db:dev        # local Postgres 17 on :5433 (Docker), migrations + seed
+npm run db:test       # migrations + seed + pgTAP tests in a throwaway container
+npm run db:migrate    # apply pending migrations to DATABASE_URL (Neon)
+npm run auth:check    # end-to-end Better Auth + RLS checks against DATABASE_URL
+
+# one-time move from Supabase
+node scripts/migrate/supabase-to-neon.mjs --dry-run
+node scripts/migrate/supabase-to-neon.mjs
+node scripts/migrate/storage-to-r2.mjs
+```

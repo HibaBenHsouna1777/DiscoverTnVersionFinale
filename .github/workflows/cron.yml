@@ -1,0 +1,36 @@
+name: Scheduled jobs
+
+# Free scheduler for the deployed app (Neon free tier has no pg_cron).
+# Needs repository secrets APP_URL (e.g. https://discovertn.vercel.app) and CRON_SECRET.
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # billing cycle every 30 minutes
+    - cron: "15 3 * * *"     # partitions daily at 03:15 UTC
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Job to run"
+        required: true
+        default: billing-cycle
+        type: choice
+        options: [billing-cycle, partitions]
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pick job
+        id: pick
+        run: |
+          if [ -n "${{ inputs.job }}" ]; then echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "15 3 * * *" ]; then echo "job=partitions" >> "$GITHUB_OUTPUT"
+          else echo "job=billing-cycle" >> "$GITHUB_OUTPUT"; fi
+      - name: Call the app
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/${{ steps.pick.outputs.job }}"

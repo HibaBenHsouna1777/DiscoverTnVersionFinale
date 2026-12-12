@@ -1,4 +1,5 @@
 "use client"
+import { uploadImage as uploadToStorage } from "@/lib/uploads/client"
 import { useState } from "react"
 import type React from "react"
 
@@ -100,28 +101,10 @@ export default function AddPlaceForm() {
     setGalleryImages(newImages)
   }
 
-  const uploadImage = async (file: File, path: string) => {
+  // Images go to Cloudflare R2 through the authenticated upload route; the server picks the path.
+  const uploadImage = async (file: File, _path?: string) => {
     try {
-      // First, check if the bucket exists and create it if it doesn't
-      const { data: buckets } = await supabase.storage.listBuckets()
-      const bucketName = "place-images"
-
-      if (!buckets?.find((bucket) => bucket.name === bucketName)) {
-        const { error: bucketError } = await supabase.storage.createBucket(bucketName, {
-          public: true,
-        })
-        if (bucketError) throw new Error(`Error creating bucket: ${bucketError.message}`)
-      }
-
-      const { data, error } = await supabase.storage.from(bucketName).upload(path, file, {
-        cacheControl: "3600",
-        upsert: true,
-      })
-
-      if (error) throw error
-
-      const { data: urlData } = supabase.storage.from(bucketName).getPublicUrl(path)
-      return urlData.publicUrl
+      return await uploadToStorage(file)
     } catch (error: any) {
       console.error("Error uploading image:", error)
       throw new Error(`Error uploading image: ${error.message}`)

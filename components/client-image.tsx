@@ -10,9 +10,10 @@ interface ClientImageProps {
   width?: number
   height?: number
   className?: string
+  priority?: boolean
 }
 
-export function ClientImage({ src, alt, fill, width, height, className }: ClientImageProps) {
+export function ClientImage({ src, alt, fill, width, height, className, priority }: ClientImageProps) {
   const [imgSrc, setImgSrc] = useState(src)
 
   // Handle image error on the client side only
@@ -28,6 +29,7 @@ export function ClientImage({ src, alt, fill, width, height, className }: Client
       width={!fill ? width : undefined}
       height={!fill ? height : undefined}
       className={className}
+      priority={priority}
       onError={handleImageError}
     />
   )

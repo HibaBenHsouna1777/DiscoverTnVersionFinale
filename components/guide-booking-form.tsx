@@ -184,14 +184,11 @@ export default function GuideBookingForm({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          // Who is booking and what it costs are decided by the server.
           guide_id: guide.id,
-          tourist_id: user.id,
           location: selectedLocation,
           date: date.toISOString(),
           hours: Math.floor(Number(hours)),
-          total_price: Math.floor(totalPrice),
-          commission: Math.floor(commission),
-          net_amount: Math.floor(netAmount),
           attraction_id: attractionId || null,
           restaurant_id: restaurantId || null,
           activity_id: activityId || null,

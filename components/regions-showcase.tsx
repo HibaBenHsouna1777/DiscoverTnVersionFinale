@@ -6,7 +6,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Button } from "@/components/ui/button"
 import { MapPin } from "lucide-react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { ClientImage as Image } from "@/components/client-image"
 
 export default function RegionsShowcase() {
@@ -14,24 +13,7 @@ export default function RegionsShowcase() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const router = useRouter()
 
-  const initializeRegions = async () => {
-    setLoading(true)
-    try {
-      const response = await fetch("/api/setup-regions")
-      if (!response.ok) {
-        throw new Error(`Failed to initialize regions: ${response.status}`)
-      }
-      // Refresh the page to show the new data
-      router.refresh()
-    } catch (err) {
-      console.error("Error initializing regions:", err)
-      setError(`Error initializing regions: ${err instanceof Error ? err.message : "Unknown error"}`)
-    } finally {
-      setLoading(false)
-    }
-  }
 
   useEffect(() => {
     async function fetchRegions() {
@@ -76,9 +58,6 @@ export default function RegionsShowcase() {
     return (
       <div className="text-center p-8 bg-red-50 rounded-lg">
         <p className="text-red-600 mb-4">{error}</p>
-        <Button onClick={initializeRegions} className="bg-primary text-white">
-          Initialize Regions Data
-        </Button>
       </div>
     )
   }

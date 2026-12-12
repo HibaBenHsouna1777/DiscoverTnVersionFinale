@@ -1,13 +1,10 @@
-import { createRouteHandlerClient } from "@supabase/auth-helpers-nextjs"
-import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
+import { auth } from "@/lib/auth/better-auth"
 
+// Plain HTML form target (used by the admin header): signs out, then redirects to /login.
 export async function POST(request: Request) {
-  const supabase = createRouteHandlerClient({ cookies })
-
-  // Sign out the user
-  await supabase.auth.signOut()
-
-  // Redirect to the login page
-  return NextResponse.redirect(new URL("/login", request.url))
+  const res = await auth.api.signOut({ headers: request.headers, asResponse: true })
+  const redirect = NextResponse.redirect(new URL("/login", request.url), 303)
+  for (const cookie of res.headers.getSetCookie()) redirect.headers.append("set-cookie", cookie)
+  return redirect
 }

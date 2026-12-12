@@ -40,7 +40,7 @@ export default function HomePage() {
 
   return (
     <div className="flex flex-col min-h-screen">
-      <header className="relative w-full h-[500px]">
+      <header className="relative w-full h-[500px] bg-sky-950">
         <ClientImage src="/carthage-coastline.png" alt="Tunisia" fill className="object-cover" priority />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-black/30 flex items-center justify-center text-center">
           <div className="max-w-3xl px-4">
@@ -49,22 +49,18 @@ export default function HomePage() {
               Explore ancient ruins, beautiful beaches, and delicious cuisine in this Mediterranean gem
             </p>
             <div className="flex flex-wrap justify-center gap-4">
-              <Link href="/regions">
-                <Button size="lg" className="bg-white text-black hover:bg-white/90">
-                  Explore Regions
-                </Button>
-              </Link>
-              <Link href="/map-view">
-                <Button size="lg" variant="outline" className="text-white border-white hover:bg-white/10">
-                  View Map
-                </Button>
-              </Link>
+              <Button asChild size="lg" className="bg-white text-black hover:bg-white/90">
+                <Link href="/regions">Explore Regions</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-white bg-transparent text-white hover:bg-white/10 hover:text-white">
+                <Link href="/map-view">View Map</Link>
+              </Button>
             </div>
           </div>
         </div>
       </header>
 
-      <main className="flex-grow container mx-auto py-12 px-4">
+      <div className="flex-grow container mx-auto py-12 px-4">
         <CitySearch />
         <section className="mb-16">
           <h2 className="text-3xl font-bold mb-8 text-center">Popular Destinations</h2>
@@ -92,13 +88,7 @@ export default function HomePage() {
             ))}
           </div>
         </section>
-      </main>
-
-      <footer className="bg-gray-100 py-8">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-gray-600">© 2023 Tunisia Tourism Guide. All rights reserved.</p>
-        </div>
-      </footer>
+      </div>
     </div>
   )
 }

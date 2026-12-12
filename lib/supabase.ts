@@ -1,15 +1,24 @@
 import { createClient } from "@supabase/supabase-js"
 import type { Database } from "@/types/supabase"
 
-// Create a singleton Supabase client for browser-side usage
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+// Keep static pages available and return a clear error when they attempt a database request.
 export const supabase = createClient<Database>(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "",
+  supabaseUrl || "https://supabase.invalid",
+  supabaseAnonKey || "unconfigured",
+  isSupabaseConfigured() ? undefined : {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: {
+      fetch: async () => Response.json({ message: "Supabase is not configured" }, { status: 503 }),
+    },
+  },
 )
 
 // Create a Supabase client with the service role key for server-side operations
-export const supabaseAdmin = process.env.SUPABASE_SERVICE_ROLE_KEY
-  ? createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL || "", process.env.SUPABASE_SERVICE_ROLE_KEY, {
+export const supabaseAdmin = supabaseUrl && process.env.SUPABASE_SERVICE_ROLE_KEY
+  ? createClient<Database>(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, {
       auth: {
         autoRefreshToken: false,
         persistSession: false,
@@ -19,7 +28,7 @@ export const supabaseAdmin = process.env.SUPABASE_SERVICE_ROLE_KEY
 
 // Helper function to check if Supabase is properly configured
 export function isSupabaseConfigured(): boolean {
-  return !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  return Boolean(supabaseUrl && supabaseAnonKey)
 }
 
 // Helper function to get image URL from Supabase Storage

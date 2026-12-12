@@ -1,0 +1,15 @@
+# Supabase CLI config (local development). Settings not listed use CLI defaults.
+project_id = "discovertn"
+
+[api]
+# Schemas reachable through the Data API. `private` and `analytics` are deliberately absent.
+# On the hosted project, set the same list under Settings > API > Exposed schemas.
+schemas = ["public", "app", "billing"]
+extra_search_path = ["public", "extensions"]
+
+[db]
+major_version = 15
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]

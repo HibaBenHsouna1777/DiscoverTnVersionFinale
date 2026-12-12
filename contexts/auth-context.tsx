@@ -1,146 +1,87 @@
 "use client"
 
 import type React from "react"
-import { createContext, useContext, useEffect, useState } from "react"
-import { supabase } from "@/lib/supabase-browser"
-import type { User, Session } from "@supabase/supabase-js"
+import { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { authClient } from "@/lib/auth/client"
+
+/** The signed-in user as the UI uses it: identity plus profile and role flags (from /api/me). */
+export type AppUser = {
+  id: string
+  email: string
+  name: string
+  avatar_url: string | null
+  locale: string
+  interests: string[]
+  roles: string[]
+  is_admin: boolean
+  is_guide: boolean
+  is_local: boolean
+  is_tourist: boolean
+}
+
+type AuthResult = { error: { message: string } | null }
 
 type AuthContextType = {
-  user: User | null
-  session: Session | null
+  user: AppUser | null
+  /** Kept for components that only check whether someone is signed in. */
+  session: { user: { id: string; email: string } } | null
   isLoading: boolean
-  signIn: (email: string, password: string) => Promise<{ error: any }>
-  signUp: (email: string, password: string) => Promise<{ error: any }>
+  signIn: (email: string, password: string) => Promise<AuthResult>
+  signUp: (email: string, password: string, name?: string) => Promise<AuthResult>
   signOut: () => Promise<void>
+  refresh: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [session, setSession] = useState<Session | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isMounted, setIsMounted] = useState(false)
+  const { data: session, isPending } = authClient.useSession()
+  const [user, setUser] = useState<AppUser | null>(null)
+  const [loadingProfile, setLoadingProfile] = useState(false)
 
-  useEffect(() => {
-    setIsMounted(true)
-
-    const fetchSession = async () => {
-      try {
-        const {
-          data: { session },
-          error,
-        } = await supabase.auth.getSession()
-        if (error) {
-          throw error
-        }
-
-        setSession(session)
-
-        if (session?.user) {
-          // Fetch user data from the "users" table
-          const { data: userData, error: userError } = await supabase
-            .from("users")
-            .select("*")
-            .eq("id", session.user.id)
-            .maybeSingle()
-
-          if (userError) {
-            console.error("Error fetching user data:", userError)
-          }
-
-          setUser(userData || session.user)
-        } else {
-          setUser(null)
-        }
-      } catch (error) {
-        console.error("Error fetching session:", error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchSession()
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      setSession(session)
-      if (session?.user) {
-        // Fetch user data from the "users" table
-        supabase
-          .from("users")
-          .select("*")
-          .eq("id", session.user.id)
-          .maybeSingle()
-          .then(({ data: userData, error: userError }) => {
-            if (userError) {
-              console.error("Error fetching user data:", userError)
-            }
-            setUser(userData || session.user)
-          })
-      } else {
-        setUser(null)
-      }
-      setIsLoading(false)
-    })
-
-    return () => {
-      authListener.subscription.unsubscribe()
+  const refresh = useCallback(async () => {
+    setLoadingProfile(true)
+    try {
+      const res = await fetch("/api/me", { cache: "no-store" })
+      const body = await res.json()
+      setUser(body.user ?? null)
+    } catch (err) {
+      console.error("Could not load profile:", err)
+      setUser(null)
+    } finally {
+      setLoadingProfile(false)
     }
   }, [])
 
-  const signIn = async (email: string, password: string) => {
-    try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password })
-      return { error }
-    } catch (error) {
-      console.error("Error signing in:", error)
-      return { error }
-    }
+  const sessionUserId = session?.user?.id
+  useEffect(() => {
+    if (sessionUserId) void refresh()
+    else setUser(null)
+  }, [sessionUserId, refresh])
+
+  const signIn = async (email: string, password: string): Promise<AuthResult> => {
+    const { error } = await authClient.signIn.email({ email, password })
+    return { error: error ? { message: error.message ?? "Sign in failed" } : null }
   }
 
-  const signUp = async (email: string, password: string) => {
-    try {
-      const { error } = await supabase.auth.signUp({ email, password })
-      return { error }
-    } catch (error) {
-      console.error("Error signing up:", error)
-      return { error }
-    }
+  const signUp = async (email: string, password: string, name?: string): Promise<AuthResult> => {
+    const { error } = await authClient.signUp.email({ email, password, name: name || email.split("@")[0] })
+    return { error: error ? { message: error.message ?? "Sign up failed" } : null }
   }
 
   const signOut = async () => {
-    try {
-      await supabase.auth.signOut()
-    } catch (error) {
-      console.error("Error signing out:", error)
-    }
+    await authClient.signOut()
+    setUser(null)
   }
 
-  const value = {
+  const value: AuthContextType = {
     user,
-    session,
-    isLoading,
+    session: session?.user ? { user: { id: session.user.id, email: session.user.email } } : null,
+    isLoading: isPending || loadingProfile,
     signIn,
     signUp,
     signOut,
-  }
-
-  // Return a simplified version during server-side rendering
-  if (!isMounted) {
-    return (
-      <AuthContext.Provider
-        value={{
-          user: null,
-          session: null,
-          isLoading: true,
-          signIn: async () => ({ error: null }),
-          signUp: async () => ({ error: null }),
-          signOut: async () => {},
-        }}
-      >
-        {children}
-      </AuthContext.Provider>
-    )
+    refresh,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

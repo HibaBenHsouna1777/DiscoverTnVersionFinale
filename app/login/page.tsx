@@ -32,7 +32,9 @@ export default function LoginPage() {
         throw error
       }
 
-      router.push("/")
+      // Return to the page that asked for sign-in (same-site paths only).
+      const next = new URLSearchParams(window.location.search).get("next")
+      router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/")
     } catch (error) {
       console.error("Login error:", error)
       setError("Invalid email or password")

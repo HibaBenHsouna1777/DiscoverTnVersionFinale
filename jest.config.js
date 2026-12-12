@@ -10,9 +10,7 @@ const customJestConfig = {
   setupFilesAfterEnv: ["<rootDir>/jest.setup.js"],
   testEnvironment: "jest-environment-jsdom",
   moduleNameMapper: {
-    "^@/components/(.*)$": "<rootDir>/components/$1",
-    "^@/app/(.*)$": "<rootDir>/app/$1",
-    "^@/lib/(.*)$": "<rootDir>/lib/$1",
+    "^@/(.*)$": "<rootDir>/$1",
   },
 }
 

@@ -4,13 +4,14 @@ import CityTemplateEnhanced from "@/components/city-template"
 import { loadAllCityData, createSafeImageUrl } from "@/lib/data"
 
 interface CityPageProps {
-  params: {
+  params: Promise<{
     slug: string
-  }
+  }>
 }
 
 export async function generateMetadata({ params }: CityPageProps): Promise<Metadata> {
-  const city = await loadAllCityData(params.slug)
+  const { slug } = await params
+  const city = await loadAllCityData(slug)
 
   if (!city) {
     return {
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: CityPageProps): Promise<Metad
 }
 
 export default async function CityPage({ params }: CityPageProps) {
-  const { slug } = params
+  const { slug } = await params
 
   // Load all city data
   const city = await loadAllCityData(slug)

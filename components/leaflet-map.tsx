@@ -3,6 +3,19 @@
 import { useEffect, useRef } from "react"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
+import markerIcon from "leaflet/dist/images/marker-icon.png"
+import markerIconRetina from "leaflet/dist/images/marker-icon-2x.png"
+import markerShadow from "leaflet/dist/images/marker-shadow.png"
+
+const icon = L.icon({
+  iconUrl: markerIcon.src,
+  iconRetinaUrl: markerIconRetina.src,
+  shadowUrl: markerShadow.src,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+})
 
 interface LeafletMapProps {
   center: [number, number]
@@ -19,19 +32,6 @@ export default function LeafletMap({ center, zoom = 13, markers = [] }: LeafletM
   const mapInstanceRef = useRef<L.Map | null>(null)
 
   useEffect(() => {
-    // Fix Leaflet default icon issue
-    if (typeof window !== "undefined") {
-      // @ts-ignore - Leaflet's icon import workaround
-      delete L.Icon.Default.prototype._getIconUrl
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl: "/leaflet/marker-icon-2x.png",
-        iconUrl: "/leaflet/marker-icon.png",
-        shadowUrl: "/leaflet/marker-shadow.png",
-      })
-    }
-  }, [])
-
-  useEffect(() => {
     if (typeof window !== "undefined" && mapRef.current && !mapInstanceRef.current) {
       // Initialize the map
       const map = L.map(mapRef.current).setView(center, zoom)
@@ -44,9 +44,14 @@ export default function LeafletMap({ center, zoom = 13, markers = [] }: LeafletM
 
       // Add markers
       markers.forEach((marker) => {
-        L.marker(marker.position)
-          .addTo(map)
-          .bindPopup(`<b>${marker.title}</b>${marker.description ? `<br>${marker.description}` : ""}`)
+        const popup = document.createElement("div")
+        const title = document.createElement("strong")
+        title.textContent = marker.title
+        popup.append(title)
+        if (marker.description) {
+          popup.append(document.createElement("br"), document.createTextNode(marker.description))
+        }
+        L.marker(marker.position, { icon, alt: marker.title }).addTo(map).bindPopup(popup)
       })
 
       // Clean up on unmount

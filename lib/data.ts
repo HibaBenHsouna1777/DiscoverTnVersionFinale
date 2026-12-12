@@ -1,5 +1,6 @@
-import { supabase } from "@/lib/supabase"
-import { centralTunisiaCities, southTunisiaCities } from "@/lib/region-data"
+import { isSupabaseConfigured, supabase } from "@/lib/supabase"
+import { centralTunisiaCities, getCityBySlug as getLocalCity, southTunisiaCities } from "@/lib/region-data"
+import { getCityCoordinates } from "@/lib/city-coordinates"
 
 // Update the createSafeImageUrl function to better handle Supabase URLs
 export function createSafeImageUrl(imageUrl: string | undefined, fallbackText: string): string {
@@ -130,6 +131,24 @@ export async function getCityBySlug(slug: string) {
 
 // Update the loadAllCityData function to properly handle image URLs and fetch all related data
 export async function loadAllCityData(slug: string) {
+  if (!isSupabaseConfigured()) {
+    const city = getLocalCity(slug)
+    if (!city) return null
+
+    return {
+      ...city,
+      title: `${city.name} - Explore Tunisia`,
+      coordinates: getCityCoordinates(slug),
+      images: [],
+      attractions: [],
+      restaurants: [],
+      activities: [],
+      gettingThere: undefined,
+      entranceFee: undefined,
+      bestTimeToVisit: undefined,
+    }
+  }
+
   try {
     // Get the city data
     const city = await getCityBySlug(slug)

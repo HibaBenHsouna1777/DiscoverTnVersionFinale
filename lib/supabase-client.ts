@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js"
+import { createClient as createSupabaseClient } from "@supabase/supabase-js"
 import type { Database } from "@/types/supabase"
 
 // Check if we're in a browser environment
@@ -12,7 +12,7 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
 const isTest = process.env.NODE_ENV === "test"
 
 // Create a singleton client factory to avoid multiple instances
-let supabaseInstance: ReturnType<typeof createClient> | null = null
+let supabaseInstance: ReturnType<typeof createSupabaseClient> | null = null
 
 export const createClientInstance = () => {
   // For tests, return a mock client if URL is not available
@@ -64,12 +64,12 @@ export const createClientInstance = () => {
         on: () => ({ on: () => ({ subscribe: () => {} }) }),
         subscribe: () => {},
       }),
-    } as unknown as ReturnType<typeof createClient>
+    } as unknown as ReturnType<typeof createSupabaseClient>
   }
 
   // For production/development, create a real client
   if (!supabaseInstance && supabaseUrl && supabaseAnonKey) {
-    supabaseInstance = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+    supabaseInstance = createSupabaseClient<Database>(supabaseUrl, supabaseAnonKey, {
       auth: {
         persistSession: isBrowser,
       },
@@ -82,7 +82,8 @@ export const createClientInstance = () => {
 // Create a single supabase client for interacting with your database
 export const supabase = createClientInstance()
 
-// Add the named export for createClient
+export { createClientInstance as createClient }
+
 export function getSupabaseClient() {
   return createClientInstance()
 }

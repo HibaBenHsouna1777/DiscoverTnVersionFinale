@@ -1,95 +1,49 @@
 import { NextResponse } from "next/server"
-import { createServerSupabaseClient } from "@/lib/supabase"
+import { z } from "zod"
+import { requireUser, handleRouteError } from "@/lib/auth/server"
+import { asUser } from "@/lib/db"
+
+// The client sends only what the user chose. app.create_booking() takes the
+// user from the session and computes price and commission itself; the database
+// rejects overlapping bookings for the same guide.
+const BookingInput = z.object({
+  guide_id: z.string().uuid(),
+  location: z.string().trim().min(1).max(200),          // city slug
+  date: z.string().refine((d) => !Number.isNaN(Date.parse(d)), "Invalid date"),
+  hours: z.number().int().min(1).max(12),
+  place_id: z.string().uuid().nullish(),
+  notes: z.string().max(1000).nullish(),
+})
 
 export async function POST(request: Request) {
   try {
-    const supabase = createServerSupabaseClient()
-    const {
-      guide_id,
-      tourist_id,
-      location,
-      date,
-      hours,
-      total_price,
-      commission,
-      net_amount,
-      attraction_id,
-      restaurant_id,
-      activity_id,
-    } = await request.json()
-
-    // Validate required fields
-    if (!guide_id || !tourist_id || !location || !date || !hours || !total_price || !commission || !net_amount) {
-      return NextResponse.json({ success: false, message: "Missing required fields" }, { status: 400 })
+    const user = await requireUser()
+    const parsed = BookingInput.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, message: "Invalid booking", issues: parsed.error.flatten().fieldErrors },
+        { status: 400 },
+      )
     }
+    const b = parsed.data
+    // Lets the client retry safely (double click, flaky network).
+    const idempotencyKey = request.headers.get("idempotency-key")?.slice(0, 100) ?? null
 
-    // Validate tourist_id exists in auth.users
-    const { data: userData, error: userError } = await supabase.from("users").select("id").eq("id", tourist_id).single()
+    const booking = await asUser(user.id, async (db) => {
+      const { rows } = await db.query(
+        `select id, total_price, commission, status
+           from app.create_booking($1, $2::timestamptz, $3,
+                                   (select id from app.cities where slug = $4), $5, $6, $7)`,
+        [b.guide_id, b.date, b.hours, b.location, b.place_id ?? null, b.notes ?? null, idempotencyKey],
+      )
+      return rows[0]
+    })
 
-    if (userError || !userData) {
-      return NextResponse.json({ success: false, message: "Invalid tourist ID" }, { status: 400 })
-    }
-
-    // Helper function to check if a column exists in a table
-    const columnExists = async (tableName: string, columnName: string): Promise<boolean> => {
-      const { data, error } = await supabase
-        .from("information_schema.columns")
-        .select("*")
-        .eq("table_name", tableName)
-        .eq("column_name", columnName)
-      return data && data.length > 0
-    }
-
-    // Check if the bookings table has the required columns
-    const hasAttractionId = await columnExists("bookings", "attraction_id")
-    const hasRestaurantId = await columnExists("bookings", "restaurant_id")
-    const hasActivityId = await columnExists("bookings", "activity_id")
-
-    // Construct the booking data object
-    const bookingData: {
-      guide_id: string
-      tourist_id: string
-      location: string
-      date: string
-      hours: number
-      total_price: number
-      commission: number
-      net_amount: number
-      attraction_id?: string | null
-      restaurant_id?: string | null
-      activity_id?: string | null
-    } = {
-      guide_id,
-      tourist_id,
-      location,
-      date,
-      hours,
-      total_price,
-      commission,
-      net_amount,
-    }
-
-    // Conditionally add the columns if they exist
-    if (hasAttractionId) {
-      bookingData.attraction_id = attraction_id || null
-    }
-    if (hasRestaurantId) {
-      bookingData.restaurant_id = restaurant_id || null
-    }
-    if (hasActivityId) {
-      bookingData.activity_id = activity_id || null
-    }
-
-    const { error } = await supabase.from("bookings").insert([bookingData])
-
-    if (error) {
-      console.error("Error creating booking:", error)
-      return NextResponse.json({ success: false, message: error.message }, { status: 500 })
-    }
-
-    return NextResponse.json({ success: true, message: "Booking created successfully" })
-  } catch (error) {
-    console.error("Server error:", error)
-    return NextResponse.json({ success: false, message: "Failed to create booking" }, { status: 500 })
+    return NextResponse.json({ success: true, booking_id: booking.id, total_price: Number(booking.total_price) })
+  } catch (err) {
+    const res = handleRouteError(err)
+    // Keep the { success, message } shape the booking form reads.
+    const body = await res.json()
+    return NextResponse.json({ success: false, message: body.error }, { status: res.status })
   }
 }

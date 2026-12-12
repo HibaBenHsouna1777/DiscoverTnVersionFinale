@@ -95,7 +95,7 @@ export default function Navbar() {
   if (!isMounted) {
     return (
       <header
-        className={`fixed top-0 left-0 right-0 z-50 bg-white shadow ${scrolled || !isHomePage ? "text-gray-800" : "text-white"}`}
+        className={`fixed top-0 left-0 right-0 z-50 ${isHomePage ? "text-white" : "bg-white text-gray-800 shadow"}`}
       >
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between h-16 md:h-20">
@@ -426,11 +426,6 @@ export default function Navbar() {
                   {user.is_local && !user.is_guide && (
                     <DropdownMenuItem asChild>
                       <Link href="/become-guide">Become a Guide</Link>
-                    </DropdownMenuItem>
-                  )}
-                  {user.is_admin && (
-                    <DropdownMenuItem asChild>
-                      <Link href="/create-admin">Create Admin</Link>
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
@@ -790,15 +785,6 @@ export default function Navbar() {
                           onClick={() => setMobileMenuOpen(false)}
                         >
                           <span>Become a Guide</span>
-                        </Link>
-                      )}
-                      {user.is_admin && (
-                        <Link
-                          href="/create-admin"
-                          className="flex items-center p-2 rounded-lg hover:bg-gray-100"
-                          onClick={() => setMobileMenuOpen(false)}
-                        >
-                          <span>Create Admin</span>
                         </Link>
                       )}
                       <button

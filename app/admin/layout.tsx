@@ -1,7 +1,6 @@
 import type React from "react"
-import { createServerComponentClient } from "@supabase/auth-helpers-nextjs"
-import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { getSessionUser, isAdmin } from "@/lib/auth/server"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Home, LogOut } from "lucide-react"
@@ -11,15 +10,9 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const supabase = createServerComponentClient({ cookies })
-
-  const {
-    data: { session },
-  } = await supabase.auth.getSession()
-
-  if (!session) {
-    redirect("/login")
-  }
+  const user = await getSessionUser()
+  if (!user) redirect("/login?next=/admin")
+  if (!(await isAdmin(user.id))) redirect("/")
 
   return (
     <div className="min-h-screen bg-gray-50">

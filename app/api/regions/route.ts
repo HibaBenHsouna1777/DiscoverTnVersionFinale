@@ -1,29 +1,23 @@
 import { NextResponse } from "next/server"
-import { createClient } from "@supabase/supabase-js"
+import { asAnon } from "@/lib/db"
+import { langFrom, t } from "@/lib/db/i18n"
 
-// Create a new Supabase client directly in the route handler
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY!
+export const revalidate = 3600
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const supabase = createClient(supabaseUrl, supabaseKey)
-
-    console.log("Fetching regions")
-    const { data, error } = await supabase.from("regions").select("*").order("name")
-
-    if (error) {
-      console.error("Supabase error:", error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    console.log(`Found ${data?.length || 0} regions`)
-    return NextResponse.json(data || [])
-  } catch (error) {
-    console.error("Server error:", error)
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to fetch regions" },
-      { status: 500 },
+    const rows = await asAnon(async (db) =>
+      (await db.query(
+        `select r.id, r.slug, ${t("r.name")} as name, ${t("r.description")} as description, r.image_url,
+                (select count(*)::int from app.governorates g where g.region_id = r.id) as governorate_count
+           from app.regions r
+          order by r.sort_order`,
+        [langFrom(request.url)],
+      )).rows,
     )
+    return NextResponse.json(rows)
+  } catch (error) {
+    console.error("regions:", error)
+    return NextResponse.json({ error: "Failed to fetch regions" }, { status: 500 })
   }
 }

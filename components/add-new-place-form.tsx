@@ -1,5 +1,6 @@
 "use client"
 
+import { uploadImage } from "@/lib/uploads/client"
 import type React from "react"
 import { useState, useEffect } from "react"
 import { supabase } from "@/lib/supabase"
@@ -333,82 +334,12 @@ export default function AddNewPlaceForm({
     }
   }
 
-  // Fix the handleCitySubmission function to properly handle bucket creation
+  // Hero image goes to Cloudflare R2 through the authenticated upload route.
   const handleCitySubmission = async (file: File): Promise<string> => {
     try {
-      const bucketName = "place-images"
-
-      // First try to upload directly - if bucket exists this will work
-      try {
-        const fileName = `cities/${uuidv4()}-${file.name}`
-        const { data, error } = await supabase.storage.from(bucketName).upload(fileName, file, {
-          cacheControl: "3600",
-          upsert: true,
-          onUploadProgress: (progress) => {
-            setUploadProgress(Math.round((progress.loaded / progress.total) * 100))
-          },
-        })
-
-        if (!error) {
-          // Get public URL
-          const { data: urlData } = supabase.storage.from(bucketName).getPublicUrl(fileName)
-          return urlData.publicUrl
-        }
-      } catch (uploadError) {
-        console.log("Initial upload attempt failed, checking if bucket exists:", uploadError)
-      }
-
-      // If we're here, either the bucket doesn't exist or there was another issue
-      // Try to create the bucket first
-      try {
-        const { error: createBucketError } = await supabase.storage.createBucket(bucketName, {
-          public: true,
-        })
-
-        if (createBucketError) {
-          console.error("Error creating bucket:", createBucketError)
-        } else {
-          console.log("Bucket created successfully")
-        }
-      } catch (bucketError) {
-        console.error("Error in bucket creation:", bucketError)
-      }
-
-      // Now try the upload again
-      const fileName = `cities/${uuidv4()}-${file.name}`
-      const { data, error } = await supabase.storage.from(bucketName).upload(fileName, file, {
-        cacheControl: "3600",
-        upsert: true,
-        onUploadProgress: (progress) => {
-          setUploadProgress(Math.round((progress.loaded / progress.total) * 100))
-        },
-      })
-
-      if (error) {
-        console.error("Error uploading file after bucket creation attempt:", error)
-
-        // Fallback to using the Blob API route
-        const formData = new FormData()
-        formData.append("file", file)
-
-        const response = await fetch("/api/upload-blob", {
-          method: "POST",
-          body: formData,
-        })
-
-        if (!response.ok) {
-          throw new Error(`Error uploading via API route: ${response.statusText}`)
-        }
-
-        const result = await response.json()
-        return result.url
-      }
-
-      // Get public URL
-      const { data: urlData } = supabase.storage.from(bucketName).getPublicUrl(fileName)
-      return urlData.publicUrl
+      return await uploadImage(file, setUploadProgress)
     } catch (error: any) {
-      console.error("Error in handleCitySubmission:", error)
+      console.error("Error uploading hero image:", error)
       throw new Error(`Error uploading hero image: ${error.message}`)
     }
   }
@@ -494,20 +425,13 @@ export default function AddNewPlaceForm({
     let heroImageUrl = null
 
     if (heroImage) {
-      const { data, error: uploadError } = await supabase.storage
-        .from("images")
-        .upload(`cities/${slug}/${heroImage.name}`, heroImage, {
-          cacheControl: "3600",
-          upsert: false,
-        })
-
-      if (uploadError) {
+      try {
+        heroImageUrl = await uploadImage(heroImage, setUploadProgress)
+      } catch (uploadError) {
         console.error("Error uploading hero image:", uploadError)
         setError("Failed to upload hero image")
         return
       }
-
-      heroImageUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/images/${data?.path}`
     }
 
     // Check if city table has added_by column
@@ -560,20 +484,13 @@ export default function AddNewPlaceForm({
     let itemImageUrl = null
 
     if (image) {
-      const { data, error: uploadError } = await supabase.storage
-        .from("images")
-        .upload(`${placeType}s/${selectedCity}/${image.name}`, image, {
-          cacheControl: "3600",
-          upsert: false,
-        })
-
-      if (uploadError) {
+      try {
+        itemImageUrl = await uploadImage(image, setUploadProgress)
+      } catch (uploadError) {
         console.error("Error uploading item image:", uploadError)
         setError("Failed to upload item image")
         return
       }
-
-      itemImageUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/images/${data?.path}`
     }
 
     const tableName = `${placeType}s` // attractions, restaurants, activities

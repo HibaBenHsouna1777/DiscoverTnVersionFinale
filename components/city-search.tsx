@@ -3,10 +3,10 @@
 import type React from "react"
 
 import { useState, useEffect, useRef } from "react"
-import { useRouter } from "next/navigation"
-import { createClientComponentClient } from "@supabase/auth-helpers-nextjs"
 import { Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { cities } from "@/lib/region-data"
+import { isSupabaseConfigured, supabase } from "@/lib/supabase"
 import Link from "next/link"
 
 type City = {
@@ -22,8 +22,6 @@ export function CitySearch() {
   const [showResults, setShowResults] = useState(false)
   const resultsRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const router = useRouter()
-  const supabase = createClientComponentClient()
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -44,27 +42,36 @@ export function CitySearch() {
   }, [])
 
   useEffect(() => {
-    const searchCities = async () => {
-      if (query.length < 2) {
-        setResults([])
-        return
-      }
+    const term = query.trim()
+    if (term.length < 2) {
+      setResults([])
+      setIsLoading(false)
+      return
+    }
 
-      setIsLoading(true)
+    let active = true
+    setIsLoading(true)
+    const searchCities = async () => {
+      const localMatches = cities.filter((city) => city.name.toLowerCase().includes(term.toLowerCase())).slice(0, 5)
       try {
+        if (!isSupabaseConfigured()) {
+          if (active) setResults(localMatches)
+          return
+        }
         const { data, error } = await supabase
           .from("city")
           .select("id, name, slug")
-          .ilike("name", `%${query}%`)
+          .ilike("name", `%${term}%`)
           .order("name")
           .limit(5)
 
         if (error) throw error
-        setResults(data || [])
+        if (active) setResults(data || [])
       } catch (error) {
         console.error("Error searching cities:", error)
+        if (active) setResults(localMatches)
       } finally {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       }
     }
 
@@ -72,8 +79,11 @@ export function CitySearch() {
       searchCities()
     }, 300)
 
-    return () => clearTimeout(debounce)
-  }, [query, supabase])
+    return () => {
+      active = false
+      clearTimeout(debounce)
+    }
+  }, [query])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setQuery(e.target.value)
@@ -81,7 +91,7 @@ export function CitySearch() {
   }
 
   const handleInputFocus = () => {
-    if (query.length >= 2) {
+    if (query.trim().length >= 2) {
       setShowResults(true)
     }
   }
@@ -101,13 +111,13 @@ export function CitySearch() {
         />
       </div>
 
-      {showResults && results.length > 0 && (
+      {showResults && !isLoading && results.length > 0 && (
         <div ref={resultsRef} className="absolute z-10 mt-1 w-full rounded-md bg-white shadow-lg">
           <ul className="max-h-60 overflow-auto py-1 text-base">
             {results.map((city) => (
               <li key={city.id}>
                 <Link
-                  href={`/cities/${city.slug}`}
+                  href={`/cities-regions/${encodeURIComponent(city.slug)}`}
                   className="block px-4 py-2 hover:bg-gray-100"
                   onClick={() => setShowResults(false)}
                 >
@@ -119,7 +129,7 @@ export function CitySearch() {
         </div>
       )}
 
-      {showResults && query.length >= 2 && results.length === 0 && !isLoading && (
+      {showResults && query.trim().length >= 2 && results.length === 0 && !isLoading && (
         <div className="absolute z-10 mt-1 w-full rounded-md bg-white p-4 shadow-lg">
           <p className="text-sm text-gray-500">No cities found</p>
         </div>
