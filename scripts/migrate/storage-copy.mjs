@@ -1,34 +1,44 @@
 #!/usr/bin/env node
-// Copies every file from Supabase Storage to Cloudflare R2 under legacy/<bucket>/<path>,
-// then rewrites stored URLs in the Neon database to point at R2. Safe to rerun:
-// files already in R2 are skipped.
+// Copies every file from Supabase Storage into the app's storage under
+// legacy/<bucket>/<path>, then rewrites stored URLs in the database to the new
+// address. Safe to rerun: files already copied are skipped.
 //
-//   NEXT_PUBLIC_SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
-//   R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... R2_BUCKET=... R2_PUBLIC_URL=... \
-//   DATABASE_URL=... node scripts/migrate/storage-to-r2.mjs [--dry-run]
+// Target, as in lib/storage: Neon object storage when AWS_ENDPOINT_URL_S3 is
+// set (bucket STORAGE_BUCKET, default "media"), else Cloudflare R2 (R2_*).
+//
+//   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=... \
+//   node --env-file=.env.local scripts/migrate/storage-copy.mjs [--dry-run]
 
 import { createClient } from "@supabase/supabase-js"
 import { S3Client, PutObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3"
 import pg from "pg"
 
 const env = process.env
-const need = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID",
-  "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_PUBLIC_URL", "DATABASE_URL"]
-const missing = need.filter((k) => !env[k])
+const SUPABASE_URL = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL
+const need = { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL: env.DATABASE_URL }
+const missing = Object.keys(need).filter((k) => !need[k])
 if (missing.length) {
   console.error(`Missing: ${missing.join(", ")}`)
   process.exit(1)
 }
 const DRY = process.argv.includes("--dry-run")
 
-const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
-  auth: { persistSession: false },
-})
-const r2 = new S3Client({
-  region: "auto",
-  endpoint: `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-  credentials: { accessKeyId: env.R2_ACCESS_KEY_ID, secretAccessKey: env.R2_SECRET_ACCESS_KEY },
-})
+let target
+if (env.AWS_ENDPOINT_URL_S3) {
+  const bucket = env.STORAGE_BUCKET || "media"
+  target = { name: "Neon object storage", bucket, client: new S3Client({ forcePathStyle: true }),
+             base: env.STORAGE_PUBLIC_URL || `${env.AWS_ENDPOINT_URL_S3.replace(/\/+$/, "")}/${bucket}` }
+} else if (env.R2_ACCOUNT_ID) {
+  target = { name: "R2", bucket: env.R2_BUCKET, base: env.STORAGE_PUBLIC_URL || env.R2_PUBLIC_URL,
+             client: new S3Client({ region: "auto", endpoint: `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+               credentials: { accessKeyId: env.R2_ACCESS_KEY_ID, secretAccessKey: env.R2_SECRET_ACCESS_KEY } }) }
+} else {
+  console.error("No storage target: run `neon env pull` (Neon object storage) or set the R2_* variables")
+  process.exit(1)
+}
+console.log(`target: ${target.name}, bucket ${target.bucket}`)
+
+const supabase = createClient(SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
 async function* walk(bucket, prefix = "") {
   for (let offset = 0; ; offset += 1000) {
@@ -45,7 +55,7 @@ async function* walk(bucket, prefix = "") {
 
 async function exists(key) {
   try {
-    await r2.send(new HeadObjectCommand({ Bucket: env.R2_BUCKET, Key: key }))
+    await target.client.send(new HeadObjectCommand({ Bucket: target.bucket, Key: key }))
     return true
   } catch {
     return false
@@ -73,8 +83,8 @@ for (const b of buckets) {
       console.error(`  download failed ${b.name}/${f.path}: ${dlErr.message}`)
       continue
     }
-    await r2.send(new PutObjectCommand({
-      Bucket: env.R2_BUCKET, Key: key, ContentType: f.type,
+    await target.client.send(new PutObjectCommand({
+      Bucket: target.bucket, Key: key, ContentType: f.type,
       Body: new Uint8Array(await blob.arrayBuffer()),
       CacheControl: "public, max-age=31536000, immutable",
     }))
@@ -82,12 +92,12 @@ for (const b of buckets) {
     if (copied % 50 === 0) console.log(`  ${copied} copied...`)
   }
 }
-console.log(`files: ${copied} copied, ${skipped} already in R2`)
+console.log(`files: ${copied} copied, ${skipped} already there`)
 
 if (!DRY) {
   // Rewrite URLs that point at Supabase Storage.
-  const from = `${env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/public/`
-  const to = `${env.R2_PUBLIC_URL.replace(/\/+$/, "")}/legacy/`
+  const from = `${SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/public/`
+  const to = `${target.base.replace(/\/+$/, "")}/legacy/`
   const db = new pg.Client({ connectionString: env.DATABASE_URL_UNPOOLED || env.DATABASE_URL })
   await db.connect()
   for (const [table, column] of [["app.media", "url"], ["app.cities", "hero_image_url"], ["app.regions", "image_url"]]) {

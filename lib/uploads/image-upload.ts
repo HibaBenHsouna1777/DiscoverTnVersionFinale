@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { randomUUID } from "crypto"
 import { requireUser, handleRouteError } from "@/lib/auth/server"
-import { putObject } from "@/lib/storage/r2"
+import { putObject } from "@/lib/storage"
 
 const MAX_BYTES = 8 * 1024 * 1024
 const TYPES: Record<string, string> = {

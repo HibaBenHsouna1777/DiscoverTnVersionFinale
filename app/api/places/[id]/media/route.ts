@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { requireUser, handleRouteError, isAdmin } from "@/lib/auth/server"
 import { asUser } from "@/lib/db"
-import { publicUrl } from "@/lib/storage/r2"
+import { publicUrl } from "@/lib/storage"
 
 type Ctx = { params: Promise<{ id: string }> }
 

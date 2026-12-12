@@ -10,5 +10,7 @@ export default defineConfig({
   auth: true,
   buckets: {
     uploads: { access: "private" },
+    // Place and city photos: anyone may read them; only the app writes (lib/storage).
+    media: { access: "public_read" },
   },
 });

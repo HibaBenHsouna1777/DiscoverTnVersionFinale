@@ -76,7 +76,22 @@ check("others cannot edit it", r.status === 404, r.status)
 r = await call(local, "POST", `/api/places/${placeId}/media`, { url: "https://evil.example/x.jpg" })
 check("foreign photo URLs are refused", r.status === 400, r.status)
 
-r = await call(local, "POST", `/api/places/${placeId}/media`, { url: `https://media.example.test/uploads/${local.id}/a.jpg` })
+// Real upload: a 1x1 PNG through /api/upload-image into the configured storage.
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")
+const form = new FormData()
+form.append("file", new Blob([png], { type: "image/png" }), "dot.png")
+let up = await fetch(`${BASE}/api/upload-image`, { method: "POST", headers: { origin: BASE, cookie: local.cookie }, body: form })
+  .then(async (x) => ({ status: x.status, json: await x.json().catch(() => null) }))
+const uploadedUrl = up.json?.url
+check("an image uploads to storage", up.status === 200 && typeof uploadedUrl === "string", `${up.status} ${JSON.stringify(up.json)}`)
+const pub = uploadedUrl ? await fetch(uploadedUrl) : null
+check("the uploaded image is publicly readable", pub?.status === 200 && pub.headers.get("content-type") === "image/png", pub?.status)
+const fakeExe = new FormData()
+fakeExe.append("file", new Blob([Buffer.from("MZ not an image")], { type: "image/png" }), "x.png")
+up = await fetch(`${BASE}/api/upload-image`, { method: "POST", headers: { origin: BASE, cookie: local.cookie }, body: fakeExe })
+check("files that are not really images are refused", up.status === 415, up.status)
+
+r = await call(local, "POST", `/api/places/${placeId}/media`, { url: uploadedUrl })
 check("a contributor attaches their upload", r.status === 201, `${r.status} ${JSON.stringify(r.json)}`)
 
 r = await call(admin, "GET", "/api/places?status=in_review")
@@ -184,6 +199,13 @@ r = await call(tourist, "POST", "/api/reviews", { guide_id: guideId, rating: 5, 
 check("a tourist reviews a guide", r.status === 201, `${r.status} ${JSON.stringify(r.json)}`)
 
 // ── Clean-up ──
+if (uploadedUrl && process.env.AWS_ENDPOINT_URL_S3) {
+  // Remove the test image (Neon object storage; credentials from the environment).
+  const { S3Client, DeleteObjectCommand } = await import("@aws-sdk/client-s3")
+  const bucket = process.env.STORAGE_BUCKET || "media"
+  const key = new URL(uploadedUrl).pathname.split(`/${bucket}/`)[1]
+  if (key) await new S3Client({ forcePathStyle: true }).send(new DeleteObjectCommand({ Bucket: bucket, Key: decodeURIComponent(key) }))
+}
 r = await call(admin, "DELETE", `/api/places/${placeId}`)
 check("the admin archives the place", r.status === 204, r.status)
 r = await call(null, "GET", `/api/places/${placeId}`)
