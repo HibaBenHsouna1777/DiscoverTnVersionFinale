@@ -1,66 +1,38 @@
-import { createServerSupabaseClient } from "@/lib/supabase"
 import { notFound } from "next/navigation"
-import GuideBookingForm from "@/components/guide-booking-form"
+import { z } from "zod"
+import { asAnon } from "@/lib/db"
+import { t } from "@/lib/db/i18n"
+import GuideBookingForm, { type BookableGuide } from "@/components/guide-booking-form"
 
-interface GuideBookingPageProps {
-  params: {
-    guideId: string
-  }
-  searchParams: {
-    city?: string
-    attraction?: string
-    restaurant?: string
-    activity?: string
-  }
-}
+export const dynamic = "force-dynamic"
 
-export default async function GuideBookingPage({ params, searchParams }: GuideBookingPageProps) {
-  const { guideId } = params
-  const { city, attraction, restaurant, activity } = searchParams
+export default async function GuideBookingPage({ params, searchParams }: {
+  params: Promise<{ guideId: string }>
+  searchParams: Promise<{ city?: string; place?: string }>
+}) {
+  const { guideId } = await params
+  const { city, place } = await searchParams
+  if (!z.string().uuid().safeParse(guideId).success) notFound()
 
-  if (!guideId) {
-    notFound()
-  }
-
-  const supabase = createServerSupabaseClient()
-
-  // Fetch guide data
-  const { data: guide, error } = await supabase.from("guides").select("*").eq("id", guideId).single()
-
-  if (error || !guide) {
-    console.error("Error fetching guide:", error)
-    notFound()
-  }
-
-  // Fetch user data for the guide - removed avatar_url from the select query
-  const { data: userData, error: userError } = await supabase
-    .from("users")
-    .select("name, email")
-    .eq("id", guide.user_id)
-    .single()
-
-  if (userError) {
-    console.error("Error fetching user data:", userError)
-    // Continue without user data, we'll handle it in the component
-  }
-
-  // Combine guide and user data - removed avatar_url from the combined data
-  const guideWithUserData = {
-    ...guide,
-    name: userData?.name || "Unknown Guide",
-    email: userData?.email,
-  }
+  // Only active guides are bookable; app.guide_cards lists exactly those.
+  const guide = await asAnon(async (db) => {
+    const { rows } = await db.query(
+      `select g.id, g.display_name as name, g.avatar_url as photo_url, ${t("g.bio")} as bio, g.languages,
+              g.hourly_rate_tourist::float8, g.hourly_rate_local::float8, g.currency,
+              g.rating_avg::float8, g.rating_count,
+              coalesce((select jsonb_agg(jsonb_build_object('slug', c.slug, 'name', ${t("c.name")}) order by c.slug)
+                          from app.cities c where c.slug = any (g.city_slugs)), '[]') as cities
+         from app.guide_cards g where g.id = $2`,
+      ["fr", guideId],
+    )
+    return rows[0] as BookableGuide | undefined
+  })
+  if (!guide) notFound()
 
   return (
     <div className="container mx-auto py-12">
-      <h1 className="text-3xl font-bold mb-8 text-center">Book Your Guide</h1>
-      <GuideBookingForm
-        guide={guideWithUserData}
-        citySlug={city}
-        attractionId={attraction}
-        restaurantId={restaurant}
-        activityId={activity}
-      />
+      <h1 className="mb-8 text-center text-3xl font-bold">Book Your Guide</h1>
+      <GuideBookingForm guide={guide} citySlug={city} placeId={place} />
     </div>
   )
 }

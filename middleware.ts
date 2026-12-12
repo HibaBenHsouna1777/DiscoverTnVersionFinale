@@ -4,7 +4,7 @@ import { getSessionCookie } from "better-auth/cookies"
 // Fast check at the edge: no session cookie, no entry. This only reads the
 // cookie; the real verification (signature, expiry, admin role) happens on the
 // server in each page or route (see lib/auth/server.ts and app/admin/layout.tsx).
-const SIGNED_IN = ["/dashboard", "/profile", "/book-guide", "/admin"]
+const SIGNED_IN = ["/dashboard", "/profile", "/become-guide", "/contribute", "/admin"]
 
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname
@@ -21,5 +21,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/profile/:path*", "/book-guide/:path*", "/admin/:path*"],
+  matcher: ["/dashboard/:path*", "/profile/:path*", "/become-guide", "/contribute/:path*", "/admin/:path*"],
 }

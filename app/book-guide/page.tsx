@@ -1,166 +1,77 @@
-"use client"
-
-import { useSearchParams } from "next/navigation"
-import { createServerSupabaseClient } from "@/lib/supabase"
 import Link from "next/link"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { StarIcon } from "lucide-react"
+import { asAnon } from "@/lib/db"
+import { t } from "@/lib/db/i18n"
+import { listGuides } from "@/lib/guides"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { StarIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 
-export default function GuideListingPage() {
-  const searchParams = useSearchParams()
-  const city = searchParams.get("city")
-  const attraction = searchParams.get("attraction")
-  const restaurant = searchParams.get("restaurant")
-  const activity = searchParams.get("activity")
-  const supabase = createServerSupabaseClient()
+export const dynamic = "force-dynamic"
 
-  const [guides, setGuides] = useState([])
-  const [cityName, setCityName] = useState("")
-  const [locationName, setLocationName] = useState("")
-  const [loading, setLoading] = useState(true)
+export default async function GuideListingPage({ searchParams }: { searchParams: Promise<{ city?: string; place?: string }> }) {
+  const { city, place } = await searchParams
+  const guides = await listGuides("fr", city ?? null)
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true)
-      try {
-        // Fetch guides
-        let guidesQuery = supabase.from("guides").select("*, user:users(*)").returns<any[]>()
+  // Heading: the place or city the visitor came from, if any.
+  const label = city || place
+    ? await asAnon(async (db) => {
+        const { rows } = await db.query(
+          `select coalesce((select ${t("p.name")} from app.places p where p.id::text = $3),
+                           (select ${t("c.name")} from app.cities c where c.slug = $2)) as label`,
+          ["fr", city ?? null, place ?? null],
+        )
+        return rows[0]?.label as string | null
+      })
+    : null
 
-        if (city) {
-          guidesQuery = guidesQuery.contains("locations", [city])
-        }
-
-        const { data: guidesData, error: guidesError } = await guidesQuery
-
-        if (guidesError) {
-          console.error("Error fetching guides:", guidesError)
-          throw guidesError
-        }
-
-        setGuides(guidesData || [])
-
-        // Fetch city name if city slug is provided
-        if (city) {
-          const { data: cityData, error: cityError } = await supabase
-            .from("cities")
-            .select("name")
-            .eq("slug", city)
-            .single()
-
-          if (cityError) {
-            console.error("Error fetching city name:", cityError)
-          }
-
-          if (cityData) {
-            setCityName(cityData.name)
-          }
-        }
-
-        // Fetch attraction/restaurant/activity name if ID is provided
-        if (attraction) {
-          const { data: attractionData, error: attractionError } = await supabase
-            .from("attractions")
-            .select("name")
-            .eq("id", attraction)
-            .single()
-
-          if (attractionError) {
-            console.error("Error fetching attraction name:", attractionError)
-          }
-
-          if (attractionData) {
-            setLocationName(attractionData.name)
-          }
-        } else if (restaurant) {
-          const { data: restaurantData, error: restaurantError } = await supabase
-            .from("restaurants")
-            .select("name")
-            .eq("id", restaurant)
-            .single()
-
-          if (restaurantError) {
-            console.error("Error fetching restaurant name:", restaurantError)
-          }
-
-          if (restaurantData) {
-            setLocationName(restaurantData.name)
-          }
-        } else if (activity) {
-          const { data: activityData, error: activityError } = await supabase
-            .from("activities")
-            .select("name")
-            .eq("id", activity)
-            .single()
-
-          if (activityData) {
-            setLocationName(activityData.name)
-          }
-        }
-      } catch (error) {
-        console.error("Error in fetchData:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchData()
-  }, [city, attraction, restaurant, activity, supabase])
+  const query = new URLSearchParams()
+  if (city) query.set("city", city)
+  if (place) query.set("place", place)
+  const qs = query.size ? `?${query}` : ""
 
   return (
     <div className="container mx-auto py-12">
-      <h1 className="text-3xl font-bold mb-2 text-center">Find a Guide</h1>
+      <h1 className="mb-2 text-center text-3xl font-bold">Find a Guide</h1>
+      {label && <p className="mb-8 text-center text-gray-600">{place ? `For ${label}` : `In ${label}`}</p>}
 
-      {(cityName || locationName) && (
-        <p className="text-center text-gray-600 mb-8">{locationName ? `For ${locationName}` : `In ${cityName}`}</p>
-      )}
-
-      {loading ? (
-        <p>Loading guides...</p>
-      ) : guides && guides.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {guides.map((guide) => (
-            <Card key={guide.id}>
+      {guides.length > 0 ? (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {guides.map((g) => (
+            <Card key={g.id}>
               <CardHeader className="flex flex-row items-center gap-4">
                 <Avatar className="h-12 w-12">
-                  <AvatarImage
-                    src={`https://api.dicebear.com/7.x/initials/svg?seed=${guide.user?.name}`}
-                    alt={guide.user?.name || "Guide"}
-                  />
-                  <AvatarFallback>{guide.user?.name?.charAt(0) || "G"}</AvatarFallback>
+                  <AvatarImage src={g.photo_url ?? `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(g.name ?? "G")}`} alt={g.name ?? "Guide"} />
+                  <AvatarFallback>{g.name?.charAt(0) ?? "G"}</AvatarFallback>
                 </Avatar>
                 <div>
-                  <CardTitle className="text-lg">{guide.user?.name}</CardTitle>
-                  <CardDescription>{guide.languages.join(", ")}</CardDescription>
+                  <CardTitle className="text-lg">{g.name}</CardTitle>
+                  <CardDescription>{g.languages.join(", ")}</CardDescription>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="flex items-center mb-2">
-                  <StarIcon className="w-4 h-4 text-yellow-400 fill-yellow-400 mr-1" />
-                  <span>{guide.rating.toFixed(1)}</span>
-                </div>
-                <p className="text-sm text-gray-700 mb-4">{guide.bio}</p>
+                {g.rating_avg !== null && (
+                  <div className="mb-2 flex items-center">
+                    <StarIcon className="mr-1 h-4 w-4 fill-yellow-400 text-yellow-400" />
+                    <span>{Number(g.rating_avg).toFixed(1)} ({g.rating_count})</span>
+                  </div>
+                )}
+                <p className="mb-4 line-clamp-4 text-sm text-gray-700">{g.bio}</p>
                 <div className="flex justify-between text-sm">
-                  <span>Tourist: {guide.tourist_price} DT/hour</span>
-                  <span>Local: {guide.local_price} DT/hour</span>
+                  <span>Visitors: {g.hourly_rate_tourist} DT/hour</span>
+                  <span>Locals: {g.hourly_rate_local} DT/hour</span>
                 </div>
               </CardContent>
               <CardFooter>
-                <Link href={`/book-guide/${guide.id}?${searchParams.toString()}`} className="w-full">
-                  <Button className="w-full">Book This Guide</Button>
-                </Link>
+                <Button asChild className="w-full"><Link href={`/book-guide/${g.id}${qs}`}>Book This Guide</Link></Button>
               </CardFooter>
             </Card>
           ))}
         </div>
       ) : (
-        <div className="text-center py-12">
-          <p className="text-gray-500 mb-6">No guides available for this location</p>
-          <Link href="/become-guide">
-            <Button>Become a Guide</Button>
-          </Link>
+        <div className="py-12 text-center">
+          <p className="mb-6 text-gray-500">No guides available for this location yet.</p>
+          <Button asChild><Link href="/become-guide">Become a Guide</Link></Button>
         </div>
       )}
     </div>

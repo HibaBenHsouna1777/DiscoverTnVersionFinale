@@ -357,7 +357,7 @@ export default function Navbar() {
             )}
 
             {(user?.is_local || user?.is_guide || user?.is_admin) && (
-              <Link href="/add-content">
+              <Link href="/contribute">
                 <Button
                   variant="ghost"
                   className={`${scrolled || !isHomePage ? "hover:bg-gray-100" : "hover:bg-white/20"}`}
@@ -744,7 +744,7 @@ export default function Navbar() {
                 )}
                 {(user?.is_local || user?.is_guide || user?.is_admin) && (
                   <Link
-                    href="/add-content"
+                    href="/contribute"
                     className="flex items-center p-2 rounded-lg hover:bg-gray-100"
                     onClick={() => setMobileMenuOpen(false)}
                   >

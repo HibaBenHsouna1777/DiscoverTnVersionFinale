@@ -1,350 +1,134 @@
 "use client"
 
 import type React from "react"
-
-import { useState, useEffect } from "react"
+import { useMemo, useState } from "react"
+import Link from "next/link"
+import { StarIcon } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
-import { useRouter } from "next/navigation"
-import { createClientInstance } from "@/lib/supabase-client"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { StarIcon, PhoneIcon, MailIcon, User2Icon, AlertCircle } from "lucide-react"
-import { format } from "date-fns"
-import Link from "next/link"
-import { Badge } from "@/components/ui/badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Textarea } from "@/components/ui/textarea"
+import { api, ApiError } from "@/lib/api-client"
 
-interface GuideBookingFormProps {
-  guide: {
-    id: string
-    user_id: string
-    bio: string
-    languages: string[]
-    locations: string[]
-    tourist_price: number
-    local_price: number
-    rating: number
-    phone_number?: string
-    age?: number
-    contact_email?: string
-    photo_url?: string
-    name?: string
-    email?: string
-    expertise?: string
-    hourly_rate?: number
-  }
-  citySlug?: string
-  attractionId?: string
-  restaurantId?: string
-  activityId?: string
+export type BookableGuide = {
+  id: string
+  name: string | null
+  photo_url: string | null
+  bio: string | null
+  languages: string[]
+  hourly_rate_tourist: number
+  hourly_rate_local: number
+  currency: string
+  rating_avg: number | null
+  rating_count: number
+  cities: { slug: string; name: string }[]
 }
 
-export default function GuideBookingForm({
-  guide,
-  citySlug,
-  attractionId,
-  restaurantId,
-  activityId,
-}: GuideBookingFormProps) {
+const selectClass = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+
+/**
+ * Booking request for a guide. The price shown is an estimate; the server
+ * prices the booking itself (local or visitor rate) and rejects overlaps.
+ */
+export default function GuideBookingForm({ guide, citySlug, placeId }: { guide: BookableGuide; citySlug?: string; placeId?: string }) {
   const { user } = useAuth()
-  const [date, setDate] = useState<Date | undefined>(undefined)
+  const [city, setCity] = useState(guide.cities.some((c) => c.slug === citySlug) ? citySlug! : guide.cities[0]?.slug ?? "")
+  const [date, setDate] = useState("")
+  const [time, setTime] = useState("09:00")
   const [hours, setHours] = useState(2)
-  const [isBooking, setIsBooking] = useState(false)
-  const [bookingComplete, setBookingComplete] = useState(false)
-  const [bookingError, setBookingError] = useState<string | null>(null)
-  const [selectedLocation, setSelectedLocation] = useState<string>(citySlug || "")
-  const [availableLocations, setAvailableLocations] = useState<string[]>([])
-  const [isCheckingSchema, setIsCheckingSchema] = useState(false)
-  const [schemaError, setSchemaError] = useState<string | null>(null)
-  const router = useRouter()
-  const [isLoading, setIsLoading] = useState(false)
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [notes, setNotes] = useState("")
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<{ total: string; starts: Date } | null>(null)
+  // One key per form instance: a double click or a retry cannot create two bookings.
+  const idempotencyKey = useMemo(() => crypto.randomUUID(), [])
 
-  const [formData, setFormData] = useState({
-    date: "",
-    time: "",
-    hours: "",
-    notes: "",
-  })
+  const rate = user?.is_local ? guide.hourly_rate_local : guide.hourly_rate_tourist
+  const minDate = new Date(Date.now() + 864e5).toISOString().slice(0, 10)
 
-  const validateForm = () => {
-    const newErrors: Record<string, string> = {}
-
-    if (!formData.date) newErrors.date = "Date is required"
-    if (!formData.time) newErrors.time = "Time is required"
-    if (!formData.hours) newErrors.hours = "Hours is required"
-
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target
-    setFormData((prev) => ({ ...prev, [name]: value }))
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-
-    if (!validateForm()) return
-
-    setIsLoading(true)
-
-    try {
-      const supabase = createClientInstance()
-
-      const { data, error } = await supabase
-        .from("bookings")
-        .insert({
-          guide_id: guide.id,
-          date: formData.date,
-          time: formData.time,
-          hours: Number.parseInt(formData.hours),
-          notes: formData.notes,
-          status: "pending",
-          total_price: calculateTotalPrice(),
-        })
-        .select()
-
-      if (error) throw error
-
-      router.push(`/booking-confirmation?id=${data[0].id}`)
-    } catch (error) {
-      console.error("Booking error:", error)
-      setErrors({ form: "Failed to create booking. Please try again." })
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const calculateTotalPrice = () => {
-    const hours = Number.parseInt(formData.hours) || 0
-    return hours * (guide.hourly_rate || 0)
-  }
-
-  // Ensure guide locations are properly loaded
-  useEffect(() => {
-    // Make sure guide.locations is an array
-    if (guide && guide.locations) {
-      if (Array.isArray(guide.locations)) {
-        setAvailableLocations(guide.locations)
-      } else if (typeof guide.locations === "string") {
-        // If it's a string (possibly from JSON), try to parse it
-        try {
-          const locationsArray = JSON.parse(guide.locations)
-          if (Array.isArray(locationsArray)) {
-            setAvailableLocations(locationsArray)
-          } else {
-            setAvailableLocations([])
-          }
-        } catch (e) {
-          // If parsing fails, treat it as a single location
-          setAvailableLocations([guide.locations])
-        }
-      }
-    } else {
-      setAvailableLocations([])
-    }
-
-    // Set default selected location if provided and valid
-    if (citySlug && availableLocations.includes(citySlug)) {
-      setSelectedLocation(citySlug)
-    } else if (availableLocations.length > 0) {
-      setSelectedLocation(availableLocations[0])
-    }
-  }, [guide, citySlug, guide.locations])
-
-  const hourlyRate = user?.is_local ? guide.local_price : guide.tourist_price
-  const totalPrice = hourlyRate * hours
-  const commission = totalPrice * 0.2 // 20% commission
-  const netAmount = totalPrice - commission // Calculate net amount (total price minus commission)
-
-  const handleBook = async () => {
-    if (!user || !date) {
-      setBookingError("Please sign in and select a date")
+    setError(null)
+    if (!date || !time || !city) {
+      setError("Choose a city, a date and a time.")
       return
     }
-
-    if (!selectedLocation) {
-      setBookingError("Please select a location for your tour")
-      return
-    }
-
-    setIsBooking(true)
-    setBookingError(null)
-
+    const starts = new Date(`${date}T${time}`)
+    setSubmitting(true)
     try {
-      const res = await fetch("/api/create-booking", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          // Who is booking and what it costs are decided by the server.
-          guide_id: guide.id,
-          location: selectedLocation,
-          date: date.toISOString(),
-          hours: Math.floor(Number(hours)),
-          attraction_id: attractionId || null,
-          restaurant_id: restaurantId || null,
-          activity_id: activityId || null,
-        }),
+      const res = await api<{ success: boolean; message?: string; total_price?: number }>("/api/create-booking", {
+        body: { guide_id: guide.id, location: city, date: starts.toISOString(), hours, place_id: placeId || null, notes: notes.trim() || null },
+        headers: { "Idempotency-Key": idempotencyKey },
       })
-
-      const data = await res.json()
-
-      if (data.error) {
-        setBookingError(data.error)
-      } else {
-        if (data.success === false && data.message) {
-          setBookingError(data.message)
-        } else {
-          setBookingComplete(true)
-        }
-      }
-    } catch (error) {
-      console.error("Booking error:", error)
-      setBookingError(`Failed to complete booking: ${error.message}`)
+      if (!res.success) throw new Error(res.message ?? "Booking failed")
+      setDone({ total: String(res.total_price ?? rate * hours), starts })
+    } catch (err) {
+      setError(err instanceof ApiError || err instanceof Error ? err.message : "Booking failed. Please try again.")
     } finally {
-      setIsBooking(false)
+      setSubmitting(false)
     }
   }
 
-  if (bookingComplete) {
+  if (done) {
     return (
-      <Card className="w-full max-w-md mx-auto">
+      <Card className="mx-auto w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-center text-green-600">Booking Confirmed!</CardTitle>
-          <CardDescription className="text-center">Your booking with {guide.name} has been confirmed.</CardDescription>
+          <CardTitle className="text-center text-green-600">Request sent</CardTitle>
+          <CardDescription className="text-center">{guide.name} will confirm your tour shortly.</CardDescription>
         </CardHeader>
-        <CardContent className="text-center">
-          <div className="mb-4">
-            <p className="font-medium">Date: {date ? format(date, "PPP") : ""}</p>
-            <p className="font-medium">Duration: {hours} hours</p>
-            <p className="font-medium">Location: {selectedLocation.replace(/-/g, " ")}</p>
-            <p className="font-medium">Total: {Math.floor(totalPrice)} DT</p>
-          </div>
-          <p className="text-sm text-gray-500 mb-4">You will receive a confirmation email with all the details.</p>
+        <CardContent className="space-y-1 text-center">
+          <p className="font-medium">{done.starts.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}</p>
+          <p className="font-medium">{hours} hours · {guide.cities.find((c) => c.slug === city)?.name}</p>
+          <p className="font-medium">Total: {done.total} {guide.currency}</p>
         </CardContent>
         <CardFooter className="flex justify-center">
-          <Link href="/dashboard">
-            <Button>View My Bookings</Button>
-          </Link>
+          <Button asChild><Link href="/dashboard">View my bookings</Link></Button>
         </CardFooter>
       </Card>
     )
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-      {schemaError && (
-        <div className="col-span-1 md:col-span-2">
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Schema Error</AlertTitle>
-            <AlertDescription>
-              {schemaError}{" "}
-              <Link href="/fix-utilities" className="underline font-medium">
-                Click here to update the schema
-              </Link>
-              .
-            </AlertDescription>
-          </Alert>
-        </div>
-      )}
-
+    <div className="mx-auto grid max-w-4xl grid-cols-1 gap-8 md:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle>Guide Profile</CardTitle>
-          <CardDescription>Learn more about your guide</CardDescription>
+          <CardTitle>Your guide</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="flex items-center gap-4">
             <Avatar className="h-20 w-20">
-              <AvatarImage
-                src={
-                  guide.photo_url ||
-                  `/placeholder.svg?height=80&width=80&query=${encodeURIComponent(guide.name || "Guide")}`
-                }
-                alt={guide.name || "Guide"}
-              />
-              <AvatarFallback>{guide.name?.charAt(0) || "G"}</AvatarFallback>
+              <AvatarImage src={guide.photo_url ?? undefined} alt={guide.name ?? "Guide"} />
+              <AvatarFallback>{guide.name?.charAt(0) ?? "G"}</AvatarFallback>
             </Avatar>
             <div>
-              <h3 className="font-semibold text-lg">{guide.name || "Unknown Guide"}</h3>
-              <div className="flex items-center">
-                <StarIcon className="w-4 h-4 text-yellow-400 fill-yellow-400" />
-                <span className="text-sm ml-1">{guide.rating.toFixed(1)}</span>
-              </div>
-              <div className="flex flex-wrap gap-1 mt-1">
-                {guide.languages &&
-                  Array.isArray(guide.languages) &&
-                  guide.languages.map((lang: string) => (
-                    <Badge key={lang} variant="secondary" className="text-xs">
-                      {lang}
-                    </Badge>
-                  ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <h4 className="font-medium">About</h4>
-            <p className="text-sm text-gray-600">{guide.bio}</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <h4 className="text-sm font-medium">Age</h4>
-              <p className="text-sm flex items-center gap-1">
-                <User2Icon className="h-3.5 w-3.5 text-gray-500" />
-                {guide.age || "Not specified"}
-              </p>
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-sm font-medium">Contact</h4>
-              <p className="text-sm flex items-center gap-1">
-                <PhoneIcon className="h-3.5 w-3.5 text-gray-500" />
-                {guide.phone_number || "Not available"}
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <h4 className="text-sm font-medium">Email</h4>
-            <p className="text-sm flex items-center gap-1">
-              <MailIcon className="h-3.5 w-3.5 text-gray-500" />
-              {guide.contact_email || guide.email || "Not available"}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <h4 className="font-medium">Locations</h4>
-            <div className="flex flex-wrap gap-1">
-              {availableLocations.length > 0 ? (
-                availableLocations.map((location: string) => (
-                  <Badge key={location} variant="outline" className="text-xs">
-                    {location.replace(/-/g, " ")}
-                  </Badge>
-                ))
-              ) : (
-                <p className="text-sm text-gray-500">No locations available</p>
+              <h3 className="text-lg font-semibold">{guide.name ?? "Guide"}</h3>
+              {guide.rating_avg !== null && (
+                <div className="flex items-center text-sm">
+                  <StarIcon className="h-4 w-4 fill-yellow-400 text-yellow-400" />
+                  <span className="ml-1">{guide.rating_avg.toFixed(1)} ({guide.rating_count})</span>
+                </div>
               )}
+              <div className="mt-1 flex flex-wrap gap-1">
+                {guide.languages.map((l) => <Badge key={l} variant="secondary" className="text-xs">{l}</Badge>)}
+              </div>
             </div>
           </div>
-
-          <div className="grid grid-cols-2 gap-4 pt-2">
-            <div className="border rounded-md p-3 text-center">
-              <p className="text-sm text-gray-500">Tourist Price</p>
-              <p className="font-semibold">{guide.tourist_price} DT/hour</p>
+          {guide.bio && <p className="text-sm text-gray-600">{guide.bio}</p>}
+          <div className="flex flex-wrap gap-1">
+            {guide.cities.map((c) => <Badge key={c.slug} variant="outline" className="text-xs">{c.name}</Badge>)}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="rounded-md border p-3 text-center">
+              <p className="text-sm text-gray-500">Visitors</p>
+              <p className="font-semibold">{guide.hourly_rate_tourist} {guide.currency}/hour</p>
             </div>
-            <div className="border rounded-md p-3 text-center">
-              <p className="text-sm text-gray-500">Local Price</p>
-              <p className="font-semibold">{guide.local_price} DT/hour</p>
+            <div className="rounded-md border p-3 text-center">
+              <p className="text-sm text-gray-500">Locals</p>
+              <p className="font-semibold">{guide.hourly_rate_local} {guide.currency}/hour</p>
             </div>
           </div>
         </CardContent>
@@ -352,50 +136,48 @@ export default function GuideBookingForm({
 
       <Card>
         <CardHeader>
-          <CardTitle>Book {guide.name}</CardTitle>
-          <CardDescription>
-            Expertise: {guide.expertise} | Languages: {guide.languages.join(", ")} | ${guide.hourly_rate}/hour
-          </CardDescription>
+          <CardTitle>Book {guide.name ?? "this guide"}</CardTitle>
+          <CardDescription>Pay nothing now. The guide confirms the request first.</CardDescription>
         </CardHeader>
-
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={submit}>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="date">Date</Label>
-              <Input id="date" name="date" type="date" value={formData.date} onChange={handleChange} />
-              {errors.date && <p className="text-sm text-red-500">{errors.date}</p>}
+              <Label htmlFor="city">City</Label>
+              <select id="city" className={selectClass} value={city} onChange={(e) => setCity(e.target.value)} required>
+                {guide.cities.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+              </select>
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="time">Time</Label>
-              <Input id="time" name="time" type="time" value={formData.time} onChange={handleChange} />
-              {errors.time && <p className="text-sm text-red-500">{errors.time}</p>}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="date">Date</Label>
+                <Input id="date" type="date" min={minDate} value={date} onChange={(e) => setDate(e.target.value)} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="time">Start time</Label>
+                <Input id="time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required />
+              </div>
             </div>
-
             <div className="space-y-2">
               <Label htmlFor="hours">Hours</Label>
-              <Input id="hours" name="hours" type="number" min="1" value={formData.hours} onChange={handleChange} />
-              {errors.hours && <p className="text-sm text-red-500">{errors.hours}</p>}
+              <Input id="hours" type="number" min={1} max={12} value={hours} onChange={(e) => setHours(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} />
             </div>
-
             <div className="space-y-2">
-              <Label htmlFor="notes">Special Notes</Label>
-              <Textarea
-                id="notes"
-                name="notes"
-                placeholder="Any special requests for the guide?"
-                value={formData.notes}
-                onChange={handleChange}
-              />
+              <Label htmlFor="notes">Notes for the guide</Label>
+              <Textarea id="notes" maxLength={1000} placeholder="Interests, meeting point, accessibility needs…" value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
-
-            {errors.form && <p className="text-sm text-red-500">{errors.form}</p>}
+            <p className="text-sm">Estimated total: <span className="font-semibold">{rate * hours} {guide.currency}</span></p>
+            {error && <p className="text-sm text-red-600">{error}</p>}
           </CardContent>
-
           <CardFooter>
-            <Button type="submit" disabled={isLoading}>
-              {isLoading ? "Submitting..." : "Submit Booking"}
-            </Button>
+            {user ? (
+              <Button type="submit" disabled={submitting || guide.cities.length === 0}>
+                {submitting ? "Sending…" : "Request booking"}
+              </Button>
+            ) : (
+              <Button asChild>
+                <Link href={`/login?next=${encodeURIComponent(`/book-guide/${guide.id}`)}`}>Sign in to book</Link>
+              </Button>
+            )}
           </CardFooter>
         </form>
       </Card>

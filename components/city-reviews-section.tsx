@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import Image from "next/image"
-import { supabase } from "@/lib/supabase"
+import { api, ApiError } from "@/lib/api-client"
 import { useAuth } from "@/contexts/auth-context"
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -13,12 +13,12 @@ import { useToast } from "@/hooks/use-toast"
 interface Review {
   id: string
   user_id: string
-  city_slug: string
   rating: number
-  comment: string
+  body: string | null
   created_at: string
-  user_name?: string
-  avatar_url?: string
+  author_name: string | null
+  author_avatar: string | null
+  mine: boolean
 }
 
 export default function CityReviewsSection({ citySlug, cityName }: { citySlug: string; cityName: string }) {
@@ -32,134 +32,50 @@ export default function CityReviewsSection({ citySlug, cityName }: { citySlug: s
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
-    async function fetchReviews() {
-      setIsLoading(true)
-      setError(null)
-
-      try {
-        // First, get all reviews for this city
-        const { data: reviewsData, error: reviewsError } = await supabase
-          .from("city_reviews")
-          .select("*")
-          .eq("city_slug", citySlug)
-          .order("created_at", { ascending: false })
-
-        if (reviewsError) {
-          console.error("Error fetching reviews:", reviewsError)
-          setError("Failed to load reviews. Please try again later.")
-          return
-        }
-
-        if (!reviewsData || reviewsData.length === 0) {
-          setReviews([])
-          setIsLoading(false)
-          return
-        }
-
-        // Now fetch user data separately for each review
-        const reviewPromises = reviewsData.map(async (review) => {
-          const { data: userData, error: userError } = await supabase
-            .from("users")
-            .select("name, avatar_url")
-            .eq("id", review.user_id)
-            .single()
-
-          if (userError) {
-            console.warn(`Could not fetch user data for review ${review.id}:`, userError)
-            return {
-              ...review,
-              user_name: "Anonymous",
-              avatar_url: null,
-            }
-          }
-
-          return {
-            ...review,
-            user_name: userData?.name,
-            avatar_url: userData?.avatar_url,
-          }
-        })
-
-        const reviewsWithUserData = await Promise.all(reviewPromises)
-        setReviews(reviewsWithUserData)
-      } catch (err) {
-        console.error("Error in fetchReviews:", err)
-        setError("An unexpected error occurred. Please try again later.")
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchReviews()
-  }, [citySlug])
+    let cancelled = false
+    setIsLoading(true)
+    setError(null)
+    api<{ reviews: Review[] }>(`/api/reviews?city_slug=${encodeURIComponent(citySlug)}`)
+      .then(({ reviews }) => { if (!cancelled) setReviews(reviews) })
+      .catch(() => { if (!cancelled) setError("Failed to load reviews. Please try again later.") })
+      .finally(() => { if (!cancelled) setIsLoading(false) })
+    return () => { cancelled = true }
+  }, [citySlug, user?.id])
 
   const handleSubmitReview = async () => {
     if (!user) {
-      toast({
-        title: "Login Required",
-        description: "You must be logged in to submit a review.",
-        variant: "destructive",
-      })
+      toast({ title: "Login Required", description: "You must be logged in to submit a review.", variant: "destructive" })
       return
     }
-
     if (!newReview.trim()) {
-      toast({
-        title: "Review Required",
-        description: "Please enter a review comment.",
-        variant: "destructive",
-      })
+      toast({ title: "Review Required", description: "Please enter a review comment.", variant: "destructive" })
       return
     }
 
     setIsSubmitting(true)
-
     try {
-      const { data, error } = await supabase
-        .from("city_reviews")
-        .insert({
-          user_id: user.id,
-          city_slug: citySlug,
-          rating: newRating,
-          comment: newReview,
-        })
-        .select()
-
-      if (error) {
-        console.error("Error submitting review:", error)
-        toast({
-          title: "Error",
-          description: "Failed to submit your review. Please try again.",
-          variant: "destructive",
-        })
-        return
-      }
-
-      // Add the new review to the list
-      const newReviewData = {
-        ...data[0],
-        user_name: user.name || "Anonymous",
-        avatar_url: user.avatar_url,
-      }
-
-      setReviews([newReviewData, ...reviews])
+      const { review } = await api<{ review: Review }>("/api/reviews", {
+        body: { city_slug: citySlug, rating: newRating, body: newReview.trim() },
+      })
+      // One review per user and city: a second one replaces the first.
+      const mine: Review = { ...review, user_id: user.id, author_name: user.name || null, author_avatar: user.avatar_url ?? null, mine: true }
+      setReviews((list) => [mine, ...list.filter((r) => !r.mine)])
       setNewReview("")
       setNewRating(5)
-
-      toast({
-        title: "Review Submitted",
-        description: "Thank you for your review!",
-        variant: "default",
-      })
+      toast({ title: "Review Submitted", description: "Thank you for your review!" })
     } catch (err) {
-      console.error("Error in handleSubmitReview:", err)
-      toast({
-        title: "Error",
-        description: "An unexpected error occurred. Please try again.",
-        variant: "destructive",
-      })
+      toast({ title: "Error", description: err instanceof ApiError ? err.message : "Failed to submit your review.", variant: "destructive" })
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  const handleDelete = async (id: string) => {
+    try {
+      await api(`/api/reviews/${id}`, { method: "DELETE" })
+      setReviews((list) => list.filter((r) => r.id !== id))
+    } catch {
+      toast({ title: "Error", description: "Could not delete the review.", variant: "destructive" })
     }
   }
 
@@ -237,15 +153,15 @@ export default function CityReviewsSection({ citySlug, cityName }: { citySlug: s
                 <div className="flex items-start">
                   <div className="relative h-10 w-10 rounded-full overflow-hidden mr-4">
                     <Image
-                      src={review.avatar_url || `/placeholder.svg?height=40&width=40&query=user`}
-                      alt={review.user_name || "User"}
+                      src={review.author_avatar || `/placeholder.svg?height=40&width=40&query=user`}
+                      alt={review.author_name || "User"}
                       fill
                       className="object-cover"
                     />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center justify-between">
-                      <h4 className="font-medium">{review.user_name || "Anonymous"}</h4>
+                      <h4 className="font-medium">{review.author_name || "Anonymous"}</h4>
                       <div className="flex">
                         {[1, 2, 3, 4, 5].map((star) => (
                           <StarIcon
@@ -258,7 +174,12 @@ export default function CityReviewsSection({ citySlug, cityName }: { citySlug: s
                       </div>
                     </div>
                     <p className="text-sm text-gray-500 mb-2">{new Date(review.created_at).toLocaleDateString()}</p>
-                    <p className="text-gray-700">{review.comment}</p>
+                    <p className="text-gray-700">{review.body}</p>
+                    {review.mine && (
+                      <button type="button" onClick={() => handleDelete(review.id)} className="mt-2 text-xs text-red-600 hover:underline">
+                        Delete my review
+                      </button>
+                    )}
                   </div>
                 </div>
               </CardContent>

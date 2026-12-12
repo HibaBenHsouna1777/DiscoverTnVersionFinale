@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(66);
+select plan(67);
 
 -- ── Helpers: act as a user ──────────────────────────────────────────────────
 create function pg_temp.login(uid uuid) returns void language sql as $$
@@ -224,6 +224,14 @@ update app.places set name = '{"fr":"Changed"}' where id = '20000000-0000-0000-0
 select pg_temp.reset();
 select is((select name->>'fr' from app.places where id = '20000000-0000-0000-0000-0000000000c1'), 'Café du coin',
   'once published, the contributor can no longer edit it (RLS skips the row)');
+
+-- ── Deleting an admin who granted roles ─────────────────────────────────────
+insert into auth.users (id, email, name) values ('00000000-0000-0000-0000-0000000000ad', 'grantor@example.test', 'Grantor');
+insert into app.user_roles (user_id, role, granted_by)
+values ('00000000-0000-0000-0000-00000000000c', 'local', '00000000-0000-0000-0000-0000000000ad');
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000ad';
+select is((select granted_by from app.user_roles where user_id = '00000000-0000-0000-0000-00000000000c' and role = 'local'), null,
+          'deleting the granting admin keeps the role and clears granted_by');
 
 -- ── Public views ────────────────────────────────────────────────────────────
 select pg_temp.anon();

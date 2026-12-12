@@ -1,50 +1,63 @@
-import { createServerComponentClient } from "@supabase/auth-helpers-nextjs"
-import { cookies } from "next/headers"
+import Link from "next/link"
 import { redirect } from "next/navigation"
-import { AdminDashboard } from "@/components/dashboard/admin-dashboard"
-import { GuideDashboard } from "@/components/dashboard/guide-dashboard"
-import { TouristDashboard } from "@/components/dashboard/tourist-dashboard"
-import { LocalDashboard } from "@/components/dashboard/local-dashboard"
-import { DashboardHeader } from "@/components/dashboard/dashboard-header"
+import { getSessionUser } from "@/lib/auth/server"
+import { asUser } from "@/lib/db"
+import { Button } from "@/components/ui/button"
+import { BookingsPanel } from "@/components/dashboard/bookings-panel"
+import { ContributionsPanel } from "@/components/dashboard/contributions-panel"
+
+export const dynamic = "force-dynamic"
 
 export default async function Dashboard() {
-  const supabase = createServerComponentClient({ cookies })
+  const user = await getSessionUser()
+  if (!user) redirect("/login?next=/dashboard")
 
-  // Check if user is authenticated
-  const {
-    data: { session },
-  } = await supabase.auth.getSession()
+  const me = await asUser(user.id, async (db) => {
+    const { rows } = await db.query(
+      `select p.display_name,
+              coalesce(array_agg(r.role::text) filter (where r.role is not null), '{}') as roles,
+              (select g.status from app.guides g where g.profile_id = p.id) as guide_status
+         from app.profiles p
+         left join app.user_roles r on r.user_id = p.id
+        where p.id = auth.uid()
+        group by p.id`,
+    )
+    return rows[0] as { display_name: string | null; roles: string[]; guide_status: string | null } | undefined
+  })
 
-  if (!session) {
-    redirect("/login")
-  }
-
-  // Get user profile with role information
-  const { data: user } = await supabase.from("users").select("*").eq("id", session.user.id).single()
-
-  if (!user) {
-    // User authenticated but no profile found
-    redirect("/profile/setup")
-  }
+  const roles = me?.roles ?? []
+  const isAdmin = roles.includes("admin")
+  const canContribute = isAdmin || roles.includes("local") || roles.includes("guide")
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <DashboardHeader user={user} />
+      <header className="bg-white shadow">
+        <div className="container mx-auto flex flex-wrap items-center justify-between gap-4 px-4 py-4">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-800">Dashboard</h1>
+            <p className="text-gray-600">Welcome back, {me?.display_name || user.name || user.email}</p>
+          </div>
+          <div className="flex gap-2">
+            {isAdmin && <Button asChild variant="outline"><Link href="/admin">Administration</Link></Button>}
+            <Button asChild variant="outline"><Link href="/profile/edit">Edit profile</Link></Button>
+          </div>
+        </div>
+      </header>
 
-      <main className="container mx-auto px-4 py-8">
-        {user.is_admin && <AdminDashboard user={user} />}
-        {user.is_guide && <GuideDashboard user={user} />}
-        {user.is_tourist && <TouristDashboard user={user} />}
-        {user.is_local && <LocalDashboard user={user} />}
-
-        {/* If no specific role is set, show default dashboard */}
-        {!user.is_admin && !user.is_guide && !user.is_tourist && !user.is_local && (
-          <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-2xl font-bold mb-4">Welcome to Tunisia Tourism</h2>
-            <p className="mb-4">Your account doesn't have a specific role yet.</p>
-            <a href="/profile/edit" className="inline-block bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-              Complete Your Profile
-            </a>
+      <main className="container mx-auto space-y-6 px-4 py-8">
+        {me?.guide_status === "pending" && (
+          <div className="rounded-md bg-amber-50 p-4 text-sm text-amber-800">
+            Your guide application is waiting for review. <Link href="/become-guide" className="underline">See it</Link>.
+          </div>
+        )}
+        {me?.guide_status && me.guide_status !== "pending" && <BookingsPanel as="guide" />}
+        <BookingsPanel as="tourist" />
+        {canContribute && <ContributionsPanel />}
+        {!me?.guide_status && (
+          <div className="rounded-lg bg-white p-6 shadow">
+            <h2 className="mb-2 text-lg font-semibold">Know your city well?</h2>
+            <p className="mb-4 text-sm text-gray-600">Guide visitors and get paid for it.</p>
+            <Button asChild><Link href="/become-guide">Become a guide</Link></Button>
           </div>
         )}
       </main>
