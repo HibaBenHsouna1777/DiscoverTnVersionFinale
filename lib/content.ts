@@ -20,7 +20,11 @@ export type PlaceSummary = {
   opening_hours: Record<string, [string, string][]> | null; price_level: number | null; avg_price_tnd: string | null
   tags: string[]; rating_avg: string | null; rating_count: number; city_slug: string; city_name: string; image_url: string | null
 }
-export type PlaceDetail = PlaceSummary & { media: { id: string; url: string; kind: string; caption: string | null }[] }
+/** Where a place's or city's data came from, for attribution. */
+export type Source = { source: string; license: string | null; url: string | null }
+export type MediaItem = { id: string; url: string; kind: string; caption: string | null; license: string | null; author: string | null }
+export type PlaceDetail = PlaceSummary & { media: MediaItem[]; sources: Source[] }
+export type CityDetail = CitySummary & { sources: Source[]; image_credit: { license: string | null; author: string | null } | null }
 
 /** Category groups behind the /attractions, /restaurants and /activities listings. */
 export const CATEGORY_GROUPS = {
@@ -74,7 +78,13 @@ export const listCities = cache((lang: Lang, filter: { region?: string | null; g
     order by place_count desc, 2`, [lang, filter.region ?? null, filter.governorate ?? null]))
 
 export const getCity = cache(async (lang: Lang, slug: string) =>
-  (await query<CitySummary>(`select ${CITY_COLUMNS} from ${CITY_FROM} where c.slug = $2`, [lang, slug]))[0] ?? null)
+  (await query<CityDetail>(
+    `select ${CITY_COLUMNS},
+            (select coalesce(jsonb_agg(jsonb_build_object('source', s.source, 'license', s.license, 'url', s.url) order by s.source), '[]')
+               from app.city_sources s where s.city_id = c.id) as sources,
+            (select jsonb_build_object('license', m.license, 'author', m.author)
+               from app.media m where m.city_id = c.id and m.url = c.hero_image_url limit 1) as image_credit
+       from ${CITY_FROM} where c.slug = $2`, [lang, slug]))[0] ?? null)
 
 export type PlaceFilter = { city?: string | null; region?: string | null; categories?: readonly string[] | null; limit?: number }
 
@@ -108,9 +118,13 @@ export const searchCities = cache((lang: Lang, q: string) => query<CitySummary>(
 export const getPlace = cache(async (lang: Lang, id: string) =>
   (await query<PlaceDetail>(
     `select ${PLACE_COLUMNS},
-            (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'url', m.url, 'kind', m.kind, 'caption', ${t("m.caption")})
+            (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'url', m.url, 'kind', m.kind, 'caption', ${t("m.caption")},
+                                                          'license', m.license, 'author', m.author)
                                        order by m.sort_order, m.created_at), '[]')
-               from app.media m where m.place_id = p.id and m.status = 'published') as media
+               from app.media m where m.place_id = p.id and m.status = 'published') as media,
+            (select coalesce(jsonb_agg(jsonb_build_object('source', s.source, 'license', s.license, 'url', s.url)
+                                       order by s.source = 'osm' desc, s.source), '[]')
+               from app.place_sources s where s.place_id = p.id and s.source <> 'manual') as sources
        from app.places p join app.cities c on c.id = p.city_id
       where p.id = $2::uuid and p.status = 'published' and p.deleted_at is null`, [lang, id]))[0] ?? null)
 

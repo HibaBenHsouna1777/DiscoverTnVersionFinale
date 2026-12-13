@@ -10,3 +10,4 @@ next-env.d.ts
 debug.log
 npm-debug.log*
 .neon
+.data-cache/

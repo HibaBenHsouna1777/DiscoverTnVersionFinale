@@ -65,6 +65,11 @@ export default function Footer() {
 
         <div className="border-t border-gray-800 mt-12 pt-8 text-center text-gray-400">
           <p>&copy; {new Date().getFullYear()} Tunisia Guide. All rights reserved.</p>
+          <p className="mt-2 text-xs">
+            Map and place data &copy;{" "}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:text-white">OpenStreetMap contributors</a>
+            {" "}(ODbL). Descriptions from Wikidata (CC0) and Wikipedia (CC BY-SA 4.0); photos from Wikimedia Commons, credited on each page.
+          </p>
         </div>
       </div>
     </footer>

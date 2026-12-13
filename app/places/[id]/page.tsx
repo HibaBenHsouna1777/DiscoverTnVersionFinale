@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { PageHeader, PlaceGrid } from "@/components/content/cards"
 import ReviewsSection from "@/components/reviews-section"
+import { Sources } from "@/components/content/attribution"
 import { getPlace, listPlaces, SITE_LANG } from "@/lib/content"
 import { CATEGORY_LABELS } from "@/lib/places"
 
@@ -57,6 +58,7 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
         <div className="space-y-4 md:col-span-2">
           {place.description ? <p className="whitespace-pre-line text-lg leading-relaxed">{place.description}</p>
             : <p className="text-muted-foreground">No description yet.</p>}
+          <Sources sources={place.sources} photos={photos.slice(0, 6)} />
         </div>
         <aside className="space-y-4 rounded-lg border bg-white p-5 text-sm">
           {place.address && <p className="flex gap-2"><MapPin className="h-4 w-4 shrink-0" />{place.address}</p>}

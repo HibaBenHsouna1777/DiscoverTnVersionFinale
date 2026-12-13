@@ -20,7 +20,7 @@ const run = Date.now().toString(36)
 const placeId = sql(`
   with p as (
     insert into app.places (city_id, category, slug, name, description, location, status, tags)
-    select id, 'archaeological_site', 'smoke-ruins-${run}', '{"en":"Smoke Test Ruins","fr":"Ruines de test"}',
+    select id, 'archaeological_site', 'smoke-ruins-${run}', '{"en":"Smoke Test Ruins","fr":"Ruines de fumigation"}',
            '{"en":"Roman ruins by the sea, used by the page checks."}',
            extensions.st_setsrid(extensions.st_makepoint(11.11, 35.23), 4326)::extensions.geography, 'published', '{roman}'
       from app.cities where slug = 'chebba'
@@ -51,7 +51,7 @@ try {
   check("attractions listing filtered by city", r.status === 200 && text(r.html).includes("Smoke Test Ruins"), r.status)
   r = await get("/restaurants?city=chebba")
   check("restaurants listing excludes attractions", r.status === 200 && !text(r.html).includes("Smoke Test Ruins"), r.status)
-  r = await get("/search?q=ruines")
+  r = await get("/search?q=fumigation")
   check("search finds the place in another language", r.status === 200 && text(r.html).includes("Smoke Test Ruins"), r.status)
   r = await get("/search?q=sidi")
   check("search finds cities", text(r.html).includes("Sidi Bou Said"), r.status)

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PageHeader, PlaceGrid } from "@/components/content/cards"
 import ReviewsSection from "@/components/reviews-section"
+import { Sources, photoCredit } from "@/components/content/attribution"
 import { CATEGORY_GROUPS, getCity, listPlaces, SITE_LANG } from "@/lib/content"
 import { listGuides } from "@/lib/guides"
 
@@ -46,6 +47,15 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
             ...(city.region_slug ? [{ href: `/regions/${city.region_slug}`, label: city.region_name! }] : []),
             ...(city.governorate_slug ? [{ href: `/governorates/${city.governorate_slug}`, label: city.governorate_name! }] : []),
           ]} />
+        {city.image_url && (
+          <figure className="mb-6">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={city.image_url} alt={city.name} className="aspect-[21/9] w-full rounded-xl object-cover" />
+            {city.image_credit && (
+              <figcaption className="mt-1 text-right text-xs text-muted-foreground">Photo: {photoCredit(city.image_credit)}, via Wikimedia Commons</figcaption>
+            )}
+          </figure>
+        )}
         <div className="flex flex-wrap gap-3">
           {city.lat !== null && (
             <Button asChild variant="outline">
@@ -56,6 +66,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           )}
           <Button asChild><Link href={`/book-guide?city=${slug}`}>Find a guide in {city.name}</Link></Button>
         </div>
+        {city.sources.length > 0 && <div className="mt-6"><Sources sources={city.sources} /></div>}
       </div>
 
       <section>
@@ -73,6 +84,11 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         <p className="mt-4 text-sm text-muted-foreground">
           Know a place we are missing? <Link href="/contribute" className="text-primary hover:underline">Share it</Link>.
         </p>
+        {places.length > 0 && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Place data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:underline">OpenStreetMap contributors</a> (ODbL), Wikidata and Wikipedia.
+          </p>
+        )}
       </section>
 
       {guides.length > 0 && (

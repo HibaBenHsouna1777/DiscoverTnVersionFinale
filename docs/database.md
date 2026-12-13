@@ -40,6 +40,27 @@ Changes to a place's name, description or tags queue it in `embedding_jobs` for 
 Search (`app.search_places`) merges keyword search (full text and trigram, accent-insensitive)
 with vector search, using reciprocal rank fusion. Filters: city, category, radius.
 
+### Open-data import
+
+`npm run data:import` (with `node --env-file=.env.local`) fills the places from open data:
+
+| Source | Gives | Licence |
+| --- | --- | --- |
+| OpenStreetMap (Overpass API) | places, coordinates, address, phone, website | ODbL 1.0 |
+| Wikidata | names in ar/fr/en, short descriptions | CC0 |
+| Wikipedia | intro paragraph of notable sights and cities | CC BY-SA 4.0 |
+| Wikimedia Commons | photos, each with its own author and licence | per photo |
+
+Each place goes to the nearest city (12 km, or 30 km for sights) and gets a completeness score
+(`quality_score`). `private.import_places` writes them in batches. A rerun updates
+places in place. A place a person has edited since the last import is left alone: the import
+compares it with the fingerprint in `place_sources.content_hash`. City names, descriptions and
+photos are only filled when empty, with their sources in `city_sources`. Downloads are cached in
+`.data-cache/` (`--refresh` to fetch again, `--dry-run` to write nothing).
+
+The licences require credit: the footer, the city page and the place page show
+"© OpenStreetMap contributors", the Wikipedia/Wikidata sources and each photo's author.
+
 ## Bookings
 
 Clients cannot insert bookings. `app.create_booking()` takes the user from the JWT and

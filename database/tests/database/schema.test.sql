@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = extensions, public;
 
-select plan(60);
+select plan(66);
 
 -- ── Helpers: act as a user ──────────────────────────────────────────────────
 create function pg_temp.login(uid uuid) returns void language sql as $$
@@ -234,6 +234,29 @@ select is((select count(*)::int from information_schema.columns where table_sche
 select is((select display_name from app.guide_cards where id = '40000000-0000-0000-0000-000000000001'), 'Guide',
           'active guides are listed with their name');
 select pg_temp.reset();
+
+-- ── Open-data import ────────────────────────────────────────────────────────
+create temp table imp_item as select jsonb_build_array(jsonb_build_object(
+  'source_id', 'node/1', 'url', 'https://www.openstreetmap.org/node/1', 'city_slug', 'chebba',
+  'category', 'beach', 'slug', 'plage-test-n1', 'name', '{"fr":"Plage Test","ar":"شاطئ"}'::jsonb,
+  'lat', 35.237, 'lng', 11.115, 'tags', '["sand"]'::jsonb, 'quality', 0.5,
+  'extra_sources', '[{"source":"wikidata","source_id":"Q999999999","license":"CC0-1.0","url":"https://www.wikidata.org/wiki/Q999999999"}]'::jsonb,
+  'images', '[{"url":"https://upload.wikimedia.org/test.jpg","license":"CC BY-SA 4.0","author":"Someone"}]'::jsonb),
+  jsonb_build_object('source_id', 'node/2', 'city_slug', 'atlantis', 'category', 'beach', 'slug', 'x', 'name', '{"fr":"X"}'::jsonb)) as items;
+select is((select private.import_places('osm', 'ODbL-1.0', items) from imp_item),
+          '{"received": 2, "inserted": 1, "updated": 0, "kept_edits": 0, "no_city": 1}'::jsonb,
+          'import inserts new places and reports items without a known city');
+select is((select private.import_places('osm', 'ODbL-1.0', items)->>'updated' from imp_item), '1',
+          're-importing updates instead of duplicating');
+select is((select count(*)::int from app.place_sources ps join app.media m on m.place_id = ps.place_id
+            where ps.source = 'osm' and ps.source_id = 'node/1'), 1, 'photo attached once, with its credit');
+select is((select place_id from app.place_sources where source = 'wikidata' and source_id = 'Q999999999'),
+          (select place_id from app.place_sources where source = 'osm' and source_id = 'node/1'), 'secondary source recorded');
+update app.places set name = '{"fr":"Plage corrigée"}' where id = (select place_id from app.place_sources where source = 'osm' and source_id = 'node/1');
+select is((select private.import_places('osm', 'ODbL-1.0', items)->>'kept_edits' from imp_item), '1',
+          'a place edited by a person is not overwritten');
+select is((select name->>'fr' from app.places where id = (select place_id from app.place_sources where source = 'osm' and source_id = 'node/1')),
+          'Plage corrigée', 'the edit survives the import');
 
 -- ── Account deletion ────────────────────────────────────────────────────────
 insert into auth.users (id, email, name) values ('00000000-0000-0000-0000-0000000000ee', 'leaver@example.test', 'Leaver');
